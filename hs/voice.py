@@ -71,7 +71,8 @@ def _gemini_speak(text, out):
         "contents": [{"parts": [{"text": f"{tag} {text}" if tag else text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v.get("gemini_voice", "Puck")}}},
+            "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": v.get("gemini_voice", "Puck")}},
+                             "languageCode": v.get("language_code", "hi-IN")},   # warna chhoti line pe Bengali/galat bhasha
         },
     }
     from .llm import _post_deadline
@@ -82,6 +83,9 @@ def _gemini_speak(text, out):
         except requests.RequestException as e:
             last = f"{model}: timeout {str(e)[:80]}"
             continue
+        if r.status_code == 400 and "languageCode" in r.text and "languageCode" in body["generationConfig"]["speechConfig"]:
+            body["generationConfig"]["speechConfig"].pop("languageCode")      # model ne field nahi maana - bina iske dobara
+            r = _post_deadline(f"{GEMINI}/models/{model}:generateContent", params={"key": key}, json=body, timeout=60)
         if r.status_code != 200:
             last = f"{model}: {r.status_code} {r.text[:200]}"
             log(f"voice: Gemini TTS {model} -> {r.status_code}")

@@ -36,7 +36,8 @@ voice:
   engine: "gemini"                  # gemini = natural expressive (free tier), edge = backup
   gemini_voice: "Puck"              # Puck = upbeat male, Fenrir = excited male, Aoede/Kore = female
   gemini_model: "auto"
-  style_tag: "[energetic, fast-paced, funny storyteller]"   # sirf brackets wala tag; yeh bola nahi jaata
+  language_code: "hi-IN"            # bhasha pakki - galat accent/bhasha nahi aayega
+  style_tag: "[Hindi Hinglish, Indian accent, energetic, fast-paced, funny storyteller]"   # sirf brackets wala tag; yeh bola nahi jaata
   speed: 1.08                       # aur tez: 1.15
   per_line: true                    # har line alag bolwao = subtitles/scenes exact sync
   line_gap: 0.07                    # lines ke beech pause (seconds)
@@ -82,5 +83,5 @@ publish:
 
 # ---------- Schedule (Mac launchd) ----------
 schedule:
-  make_at: "10:15"                  # roz is time pe naya short (laptop late on hua toh on hote hi)
+  make_at: "14:00"                  # Gemini ka daily free quota ~1:30 PM IST reset hota hai - uske baad banao
   tick_every_minutes: 5             # approval check + upload
