@@ -74,7 +74,18 @@ def daily():
     """Schedule se chalta hai: aaj ki video pehle se bani hai toh kuch mat karo."""
     s = load_state()
     today = dt.date.today().isoformat()
-    if any(e.get("created", "").startswith(today) for e in s["episodes"].values()):
+    # pehle koi adhoori (failed) video ho toh use poora karo - naya topic nahi
+    failed = [k for k, e in sorted(s["episodes"].items()) if e["status"] == "failed" and e.get("tries", 0) < 3]
+    if failed:
+        ep = failed[-1]
+        s["episodes"][ep]["tries"] = s["episodes"][ep].get("tries", 0) + 1
+        s["episodes"][ep]["status"] = "making"
+        save_state(s)
+        log(f"daily: {ep} adhoori thi - wahin se resume (koshish {s['episodes'][ep]['tries']}/3)")
+        make(ep)
+        return
+    if any(e.get("created", "").startswith(today) for e in s["episodes"].values()
+           if e["status"] not in ("failed", "rejected")):
         log("daily: aaj ki video pehle se bani hai - skip")
         return
     make()

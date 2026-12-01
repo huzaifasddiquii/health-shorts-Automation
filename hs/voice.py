@@ -169,11 +169,12 @@ def _gemini_per_line(lines, folder):
     index_f = folder / "index.json"
     index = json.loads(index_f.read_text()) if index_f.exists() else {}
     script_f = folder.parent / "script.json"
+    legacy = not index_f.exists()        # purane run ki files (index se pehle bani) - ek baar loop se pehle decide
     parts = []
     for i, l in enumerate(lines):
         out = folder / f"line{i:02d}.wav"          # wav: mp3 joints pe click/pop aata hai
         key = hashlib.md5(f"{l['tts'].strip()}|{v.get('gemini_voice')}|{v.get('speed')}|{v.get('style_tag')}".encode()).hexdigest()
-        legacy_ok = (not index and out.exists() and script_f.exists()
+        legacy_ok = (legacy and out.exists() and script_f.exists()
                      and out.stat().st_mtime > script_f.stat().st_mtime)   # purana run, same script
         if out.exists() and (index.get(out.name) == key or legacy_ok):
             parts.append(out)                          # same line pehle bol chuki - quota bachao
