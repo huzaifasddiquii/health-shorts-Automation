@@ -1,0 +1,54 @@
+"""Step 8: send the finished Short to your phone with Approve / Reject buttons (Telegram bot, free)."""
+import json
+import requests
+from .core import env, log
+
+def _api(method, **kw):
+    token = env("TELEGRAM_BOT_TOKEN")
+    r = requests.post(f"https://api.telegram.org/bot{token}/{method}", timeout=300, **kw)
+    r.raise_for_status()
+    return r.json()["result"]
+
+def enabled():
+    return bool(env("TELEGRAM_BOT_TOKEN") and env("TELEGRAM_CHAT_ID"))
+
+def send_for_approval(ep, video, script):
+    fc = script.get("factcheck", {})
+    minors = [i for i in fc.get("issues", []) if i.get("severity") == "minor"]
+    caption = (f"🎬 {ep}: {script['title']}\n\n"
+               f"✅ Fact-check: {fc.get('verdict', '?')} (confidence {fc.get('confidence', '?')})"
+               + (f"\n⚠️ Minor notes: " + "; ".join(i.get('problem', '') for i in minors[:3]) if minors else "")
+               + "\n\nSources: " + ", ".join(s.get("name", "") for s in script.get("sources", []))[:400])
+    kb = {"inline_keyboard": [[{"text": "✅ Approve", "callback_data": f"ok:{ep}"},
+                               {"text": "❌ Reject", "callback_data": f"no:{ep}"}]]}
+    with open(video, "rb") as f:
+        _api("sendVideo", data={"chat_id": env("TELEGRAM_CHAT_ID"), "caption": caption[:1000],
+                                "supports_streaming": "true", "reply_markup": json.dumps(kb)},
+             files={"video": f})
+    log(f"telegram: {ep} bheja approval ke liye")
+
+def poll(offset):
+    """Returns (decisions {ep: 'ok'|'no'}, new_offset)."""
+    out = {}
+    for u in _api("getUpdates", data={"offset": offset, "timeout": 0, "allowed_updates": '["callback_query"]'}):
+        offset = u["update_id"] + 1
+        cq = u.get("callback_query")
+        if not cq or str(cq["message"]["chat"]["id"]) != str(env("TELEGRAM_CHAT_ID")):
+            continue
+        action, ep = cq["data"].split(":", 1)
+        out[ep] = action
+        _api("answerCallbackQuery", data={"callback_query_id": cq["id"],
+                                          "text": "Approved! Upload ho jaayega 🚀" if action == "ok" else "Rejected ❌"})
+    return out, offset
+
+def notify(text):
+    if enabled():
+        _api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "text": text[:4000]})
+
+def find_chat_id():
+    ups = _api("getUpdates")
+    for u in reversed(ups):
+        m = u.get("message")
+        if m:
+            return m["chat"]["id"], m["chat"].get("first_name", "")
+    return None, None

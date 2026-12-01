@@ -1,0 +1,86 @@
+# ---------- Channel ----------
+channel:
+  name: "Mikeyy_Clips"              # apne channel ka naam daalo
+  handle: "@Huzaifa21-26"             # video ke neeche chhota sa dikhega
+  niche: "health ki baatein fun tareeke se - body, food, neend, fitness, myths vs facts"
+  audience: "16-35 saal ke Indian log jo health ke baare mein jaanna chahte hain, doctor nahi hain"
+  language: "Hinglish (roman script captions, conversational, thoda funny)"
+
+# ---------- Research (YouTube Data API, optional) ----------
+research:
+  enabled: true                     # YT_API_KEY na ho toh apne aap skip
+  searches:
+    - "health facts hindi shorts"
+    - "body facts hindi"
+    - "health myths hindi"
+    - "doctor explains shorts hindi"
+    - "food facts hindi shorts"
+  days: 30                          # pichhle kitne din ke videos dekhne hain
+  per_search: 25
+  outlier_multiple: 2.0             # median se kitne guna views = outlier
+
+# ---------- Script ----------
+script:
+  lines_min: 8
+  lines_max: 12
+  max_rewrites: 2
+
+# ---------- AI (free) ----------
+llm:
+  provider_order: ["gemini", "groq"]   # pehla fail ho toh doosra
+  gemini_model: "auto"                 # "auto" = available flash model khud chunega
+  groq_model: "auto"                  # auto = Groq pe jo bada model available ho
+
+# ---------- Voice ----------
+voice:
+  engine: "gemini"                  # gemini = natural expressive (free tier), edge = backup
+  gemini_voice: "Puck"              # Puck = upbeat male, Fenrir = excited male, Aoede/Kore = female
+  gemini_model: "auto"
+  style_tag: "[energetic, fast-paced, funny storyteller]"   # sirf brackets wala tag; yeh bola nahi jaata
+  speed: 1.08                       # aur tez: 1.15
+  per_line: true                    # har line alag bolwao = subtitles/scenes exact sync
+  line_gap: 0.07                    # lines ke beech pause (seconds)
+  fallback_edge: false              # Gemini quota khatam ho toh robot awaaz se mat banao - ruk jao
+  # Edge-TTS backup settings
+  name: "hi-IN-MadhurNeural"
+  rate: "+18%"
+  pitch: "+0Hz"
+
+# ---------- Subtitle sync (Whisper, free, Mac pe local) ----------
+align:
+  enabled: false                    # per_line voice se sync already exact hai; Whisper ki zaroorat nahi
+  model: "small"                    # pehli baar ~460MB download; tez chahiye toh "base"
+
+# ---------- Visuals ----------
+visuals:
+  order: ["cloudflare", "pixabay", "pexels"]   # pehle free AI cartoon image, stock video sirf backup
+  ai_model: "flux"
+  ai_style: "3D Pixar Disney style animated movie still, cute expressive cartoon characters with big eyes, whimsical world inside the human body, warm cinematic lighting, vibrant colors, highly detailed, main subject centered in frame, no text, no letters, no watermark"
+  ai_gap_seconds: 16                    # free AI images: ~1 har 15 sec
+
+# ---------- Video ----------
+video:
+  width: 1080
+  height: 1920
+  fps: 30
+  music_volume: 0.10                # assets/music/ mein royalty-free mp3 daalo (optional)
+  disclaimer: "Sirf jaankari ke liye • Doctor se salah zaroor lein"
+  captions: true                    # false = bina subtitles (reference reel jaisa)
+  caption_size: 62                  # bade chahiye toh 80-90
+  caption_words_per_chunk: 4
+
+# ---------- Publish ----------
+publish:
+  post_time: "19:00"                # IST, roz is time pe public
+  timezone: "Asia/Kolkata"
+  start_date: ""                    # khaali = kal se
+  category_id: "27"                 # 27 = Education
+  base_hashtags: ["#shorts", "#healthtips", "#healthtipsinhindi", "#healthyhabits", "#hindi"]   # har video pe
+  made_for_kids: false
+  contains_synthetic_media: false   # AI voice + stock footage; realistic fake scenes ho toh true
+  require_approval: true            # Telegram pe approve karne ke baad hi upload
+
+# ---------- Schedule (Mac launchd) ----------
+schedule:
+  make_at: "10:15"                  # roz is time pe naya short (laptop late on hua toh on hote hi)
+  tick_every_minutes: 5             # approval check + upload

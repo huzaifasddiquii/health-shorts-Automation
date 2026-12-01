@@ -1,0 +1,179 @@
+"""Step 6: visuals for every line.
+
+Order (config.yaml -> visuals.order):
+  pexels / pixabay  -> free stock VIDEO clips (key chahiye)
+  cloudflare        -> free AI IMAGE (FLUX) from Cloudflare Workers AI, ~100 images/day free
+  pollinations      -> AI image from Pollinations (ab key/credits maangta hai)
+Kuch na mile toh renderer colour card banata hai.
+"""
+import base64, hashlib, json, random, time, urllib.parse
+import requests
+from pathlib import Path
+from .core import cfg, env, log
+
+PEXELS = "https://api.pexels.com/videos/search"
+PIXABAY = "https://pixabay.com/api/videos/"
+POLLINATIONS = "https://image.pollinations.ai/prompt/"
+
+def _download(url, path, timeout=120):
+    with requests.get(url, stream=True, timeout=timeout) as r:
+        r.raise_for_status()
+        with open(path, "wb") as f:
+            for chunk in r.iter_content(1 << 20):
+                f.write(chunk)
+    return path
+
+# ---------------- stock video ----------------
+def _pexels(query, key, used):
+    r = requests.get(PEXELS, headers={"Authorization": key},
+                     params={"query": query, "orientation": "portrait", "size": "medium", "per_page": 15}, timeout=30)
+    if r.status_code != 200:
+        return None
+    vids = [v for v in r.json().get("videos", []) if v["id"] not in used and v.get("duration", 0) >= 3]
+    top = vids[:6]
+    random.shuffle(top)
+    for v in top:
+        files = [f for f in v.get("video_files", []) if f.get("file_type") == "video/mp4" and f.get("height")]
+        portrait = [f for f in files if f["height"] >= f["width"]] or files
+        if portrait:
+            return v["id"], min(portrait, key=lambda f: abs(f["height"] - 1920))["link"]
+    return None
+
+def _pixabay(query, key, used):
+    r = requests.get(PIXABAY, params={"key": key, "q": query[:100], "video_type": "film",
+                                      "safesearch": "true", "per_page": 20}, timeout=30)
+    if r.status_code != 200:
+        return None
+    hits = [h for h in r.json().get("hits", []) if h["id"] not in used and h.get("duration", 0) >= 3]
+    hits.sort(key=lambda h: (h["videos"]["medium"]["height"] < h["videos"]["medium"]["width"], -h.get("likes", 0)))
+    top = hits[:6]
+    random.shuffle(top)
+    for h in top:
+        for size in ("large", "medium", "small"):
+            f = h["videos"].get(size) or {}
+            if f.get("url") and f.get("width"):
+                return h["id"], f["url"]
+    return None
+
+def _stock(query, used):
+    for q in (query, " ".join(query.split()[:2])):
+        for name, fn, key in (("pexels", _pexels, env("PEXELS_API_KEY")), ("pixabay", _pixabay, env("PIXABAY_API_KEY"))):
+            if key and name in cfg()["visuals"]["order"]:
+                hit = fn(q, key, used)
+                if hit:
+                    return hit
+    return None
+
+# ---------------- free AI image: Cloudflare Workers AI (FLUX schnell) ----------------
+CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+def _cf_image(prompt, path, seed):
+    acc, tok = env("CF_ACCOUNT_ID"), env("CF_API_TOKEN")
+    if not (acc and tok):
+        log("broll: ⚠️ CF_ACCOUNT_ID / CF_API_TOKEN .env mein nahi hai - AI images nahi banengi")
+        return None
+    vc = cfg()["visuals"]
+    full = f"{prompt}, {vc['ai_style']}"
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{CF_MODEL}"
+    for attempt in range(3):
+        try:
+            r = requests.post(url, headers={"Authorization": f"Bearer {tok}"},
+                              json={"prompt": full[:2000], "steps": 8}, timeout=120)
+        except requests.RequestException as e:
+            log(f"broll: Cloudflare timeout ({str(e)[:80]}), retry")
+            continue
+        if r.status_code == 200:
+            img = (r.json().get("result") or {}).get("image")
+            if img:
+                path.write_bytes(base64.b64decode(img))
+                return path
+        log(f"broll: Cloudflare {r.status_code} {r.text[:150]}")
+        if r.status_code in (400, 401, 403):   # galat input / token - retry bekaar
+            return None
+        if r.status_code == 429 or "neuron" in r.text.lower():   # aaj ka free quota khatam
+            log("broll: Cloudflare ka aaj ka free quota khatam")
+            return None
+        time.sleep(3)
+    return None
+
+# ---------------- AI image: Pollinations (backup) ----------------
+_last_ai = 0.0
+def _ai_image(prompt, path, seed):
+    global _last_ai
+    vc = cfg()["visuals"]
+    full = f"{prompt}, {vc['ai_style']}"
+    url = POLLINATIONS + urllib.parse.quote(full[:900])
+    params = {"width": 1080, "height": 1920, "nologo": "true", "seed": seed, "model": vc.get("ai_model", "flux")}
+    for attempt in range(3):
+        wait = vc.get("ai_gap_seconds", 16) - (time.time() - _last_ai)   # free tier: ~1 image / 15s
+        if wait > 0:
+            time.sleep(wait)
+        _last_ai = time.time()
+        try:
+            headers = {"Authorization": f"Bearer {env('POLLINATIONS_KEY')}"} if env("POLLINATIONS_KEY") else {}
+            r = requests.get(url, params=params, headers=headers, timeout=150)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image") and len(r.content) > 20000:
+                path.write_bytes(r.content)
+                return path
+            log(f"broll: Pollinations {r.status_code}")
+            if r.status_code in (401, 402, 403):   # key/credits chahiye - retry bekaar
+                return None
+        except requests.RequestException as e:
+            log(f"broll: AI image timeout ({str(e)[:80]}), retry")
+    return None
+
+# ---------------- main ----------------
+_pollinations_dead = False
+def _mark_pollinations_dead():
+    """Ek baar fail = is run mein dobara try mat karo (time bachao)."""
+    global _pollinations_dead
+    _pollinations_dead = True
+
+def _scene_prompt(line, characters):
+    """Scene + har character ka fixed look, taaki har image mein woh same dikhe."""
+    scene = line.get("image_prompt") or line.get("broll", "")
+    looks = [f'{c["name"]}: {c["look"]}' for c in characters if c.get("name", "").lower() in scene.lower()]
+    return scene + (". Characters - " + "; ".join(looks) if looks else "")
+
+def get_visuals(lines, folder, characters=None):
+    """Returns list of (kind, path) where kind is 'video' | 'image' | None."""
+    characters = characters or []
+    folder.mkdir(parents=True, exist_ok=True)
+    order = cfg()["visuals"]["order"]
+    used, out, stats = set(), [], {"video": 0, "image": 0, "none": 0}
+    index = folder / "index.json"                       # kaunsi image kis prompt se bani
+    done = json.loads(index.read_text()) if index.exists() else {}
+    seed = random.randint(1, 10**6)
+    for i, line in enumerate(lines):
+        got = None
+        old_img, old_clip = folder / f"img{i:02d}.jpg", folder / f"clip{i:02d}.mp4"
+        key = hashlib.md5(_scene_prompt(line, characters).encode()).hexdigest()
+        # resume: image tabhi reuse jab scene ka prompt bilkul same ho (script badli = nayi image)
+        if old_img.exists() and done.get(old_img.name) == key:
+            got = ("image", old_img)
+        elif old_clip.exists() and done.get(old_clip.name) == key:
+            got = ("video", old_clip)
+        for src in ([] if got else order):
+            if src in ("pexels", "pixabay") and got is None and line.get("broll"):
+                hit = _stock(line["broll"], used)
+                if hit:
+                    used.add(hit[0])
+                    got = ("video", _download(hit[1], folder / f"clip{i:02d}.mp4"))
+            elif src == "cloudflare" and got is None:
+                p = _cf_image(_scene_prompt(line, characters), folder / f"img{i:02d}.jpg", seed)   # same seed = same look
+                if p:
+                    got = ("image", p)
+            elif src in ("ai", "pollinations") and got is None and not _pollinations_dead:
+                p = _ai_image(_scene_prompt(line, characters), folder / f"img{i:02d}.jpg", seed)
+                if p:
+                    got = ("image", p)
+                else:
+                    _mark_pollinations_dead()
+            if got:
+                break
+        if got and got[1] is not None:
+            done[Path(got[1]).name] = key
+            index.write_text(json.dumps(done, indent=1))
+        out.append(got or (None, None))
+        stats[got[0] if got else "none"] += 1
+    log(f"visuals: {stats['video']} stock videos, {stats['image']} AI images, {stats['none']} colour cards")
+    return out

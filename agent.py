@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Health Shorts Agent - free, automatic Hinglish health YouTube Shorts.
+
+  python agent.py check            kya connected hai
+  python agent.py make             naya short banao (research -> script -> fact-check -> voice -> clips -> render -> Telegram)
+  python agent.py tick             Telegram approvals padho + approved videos upload/schedule karo
+  python agent.py list             saare episodes ka status
+  python agent.py approve e001     bina Telegram ke approve
+  python agent.py reject  e001
+  python agent.py resume  e001     beech mein fail hua episode wahin se continue
+  python agent.py login            YouTube login (ek baar)
+  python agent.py telegram-id      apna Telegram chat id nikalo
+  python agent.py schedule         Mac pe roz automatic chalao (launchd)
+  python agent.py unschedule
+"""
+import datetime as dt, json, os, plistlib, shutil, subprocess, sys
+from zoneinfo import ZoneInfo
+
+from hs.core import ROOT, EPISODES, cfg, env, log, load_state, save_state, next_episode_id
+
+# ------------------------------------------------------------------ make
+def make(ep=None):
+    from hs import research, writer, voice, broll, render, telegram, align
+    s = load_state()
+    if ep is None:
+        ep = next_episode_id(s)
+        s["episodes"][ep] = {"status": "making", "created": dt.datetime.now().isoformat(timespec="seconds")}
+        save_state(s)
+    d = EPISODES / ep
+    d.mkdir(parents=True, exist_ok=True)
+    log(f"===== {ep}: shuru =====")
+    try:
+        sf = d / "script.json"
+        if sf.exists():
+            script = json.loads(sf.read_text(encoding="utf-8"))
+        else:
+            topic = writer.pick_topic(research.find_outliers(), s["topics_done"])
+            s = load_state()
+            s["topics_done"].append(topic["topic"])        # turant yaad rakho - fail hua toh bhi repeat nahi
+            save_state(s)
+            script = writer.write_script(topic, research.TRENDING_TAGS)
+            script["topic"] = topic
+            sf.write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+        lines = script["lines"]
+        spans = voice.make_voice(lines, d / "voice")
+        narration = d / "voice" / "narration.mp3"
+        word_times = align.align(lines, narration, spans[-1][1])     # subtitles ko awaaz se sync karo
+        if word_times:
+            spans = align.spans_from(word_times, spans[-1][1])
+        visuals = broll.get_visuals(lines, d / "clips", script.get("characters"))
+        video = render.render(script, spans, visuals, d, word_times)
+        s = load_state()
+        if script["topic"]["topic"] not in s["topics_done"]:
+            s["topics_done"].append(script["topic"]["topic"])
+        s["episodes"][ep].update(status="awaiting_approval", title=script["title"], video=str(video.relative_to(ROOT)))
+        if not cfg()["publish"]["require_approval"]:
+            s["episodes"][ep]["status"] = "approved"
+        save_state(s)
+        if telegram.enabled() and s["episodes"][ep]["status"] == "awaiting_approval":
+            telegram.send_for_approval(ep, video, script)
+        elif s["episodes"][ep]["status"] == "awaiting_approval":
+            log(f"{ep}: video ready -> {video}   approve: python agent.py approve {ep}")
+        log(f"===== {ep}: done =====")
+    except Exception as e:
+        s = load_state()
+        s["episodes"][ep]["status"] = "failed"
+        s["episodes"][ep]["error"] = str(e)[:500]
+        save_state(s)
+        log(f"{ep} FAILED: {e}\n   dobara try: python agent.py resume {ep}")
+        _notify(f"❌ {ep} fail hua: {str(e)[:300]}")
+        raise SystemExit(1)
+
+def daily():
+    """Schedule se chalta hai: aaj ki video pehle se bani hai toh kuch mat karo."""
+    s = load_state()
+    today = dt.date.today().isoformat()
+    if any(e.get("created", "").startswith(today) for e in s["episodes"].values()):
+        log("daily: aaj ki video pehle se bani hai - skip")
+        return
+    make()
+
+# ------------------------------------------------------------------ publish
+def _next_slot(s):
+    p = cfg()["publish"]
+    tz = ZoneInfo(p["timezone"])
+    hh, mm = map(int, p["post_time"].split(":"))
+    taken = {e["publish_date"] for e in s["episodes"].values() if e.get("publish_date")}
+    day = dt.date.today() + dt.timedelta(days=1)
+    if p.get("start_date"):
+        day = max(day, dt.date.fromisoformat(p["start_date"]))
+    now = dt.datetime.now(tz)
+    while True:
+        when = dt.datetime.combine(day, dt.time(hh, mm), tz)
+        if day.isoformat() not in taken and when > now + dt.timedelta(minutes=30):
+            return day.isoformat(), when.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        day += dt.timedelta(days=1)
+
+def tick():
+    from hs import telegram, youtube
+    s = load_state()
+    if telegram.enabled():
+        decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0))
+        for ep, a in decisions.items():
+            if ep in s["episodes"] and s["episodes"][ep]["status"] == "awaiting_approval":
+                s["episodes"][ep]["status"] = "approved" if a == "ok" else "rejected"
+                log(f"{ep}: {s['episodes'][ep]['status']} (Telegram)")
+        save_state(s)
+    if not youtube.logged_in():
+        return
+    for ep, e in sorted(s["episodes"].items()):
+        if e["status"] != "approved":
+            continue
+        day, iso = _next_slot(s)
+        script = json.loads((EPISODES / ep / "script.json").read_text(encoding="utf-8"))
+        try:
+            vid = youtube.upload(ROOT / e["video"], script, iso)
+        except Exception as ex:
+            log(f"{ep}: upload fail - {ex}")
+            _notify(f"⚠️ {ep} upload fail: {str(ex)[:300]}")
+            continue
+        e.update(status="scheduled", youtube_id=vid, publish_date=day, publish_at=iso)
+        save_state(s)
+        shutil.rmtree(EPISODES / ep / "work", ignore_errors=True)
+        shutil.rmtree(EPISODES / ep / "clips", ignore_errors=True)
+        _notify(f"🚀 {ep} upload ho gaya: https://youtu.be/{vid}\nPublic: {day} {cfg()['publish']['post_time']} IST")
+
+def set_status(ep, status):
+    s = load_state()
+    if ep not in s["episodes"]:
+        raise SystemExit(f"{ep} nahi mila")
+    s["episodes"][ep]["status"] = status
+    save_state(s)
+    print(f"{ep} -> {status}")
+
+def _notify(text):
+    try:
+        from hs import telegram
+        telegram.notify(text)
+    except Exception:
+        pass
+
+# ------------------------------------------------------------------ info
+def check():
+    ok = lambda b: "✅" if b else "❌"
+    print(f"{ok(shutil.which('ffmpeg'))} ffmpeg            (brew install ffmpeg)")
+    print(f"{ok(env('GEMINI_API_KEY'))} GEMINI_API_KEY    (script likhne ke liye - zaroori)")
+    print(f"{ok(env('GROQ_API_KEY'))} GROQ_API_KEY      (backup AI - optional)")
+    print(f"{ok(env('CF_ACCOUNT_ID') and env('CF_API_TOKEN'))} CF_ACCOUNT_ID + CF_API_TOKEN (free AI cartoon images - zaroori)")
+    print(f"{ok(env('PIXABAY_API_KEY') or env('PEXELS_API_KEY'))} PIXABAY/PEXELS key (stock videos - optional backup)")
+    print(f"{ok(env('YT_API_KEY'))} YT_API_KEY        (trending research - optional)")
+    from hs import telegram, youtube
+    print(f"{ok(telegram.enabled())} Telegram          (phone approval - optional)")
+    print(f"{ok((ROOT / 'client_secret.json').exists())} client_secret.json (YouTube upload)")
+    print(f"{ok(youtube.logged_in())} YouTube login     (python agent.py login)")
+    music = list((ROOT / 'assets' / 'music').glob('*.mp3'))
+    print(f"{ok(music)} Background music  ({len(music)} files in assets/music - optional)")
+
+def list_eps():
+    s = load_state()
+    if not s["episodes"]:
+        print("Abhi koi episode nahi. Chalao: python agent.py make")
+    for ep, e in sorted(s["episodes"].items()):
+        extra = f"https://youtu.be/{e['youtube_id']} @ {e.get('publish_date')}" if e.get("youtube_id") else e.get("error", "")
+        print(f"{ep}  {e['status']:<18} {e.get('title', '')[:50]:<50} {extra}")
+
+def telegram_id():
+    from hs import telegram
+    if not env("TELEGRAM_BOT_TOKEN"):
+        raise SystemExit("Pehle .env mein TELEGRAM_BOT_TOKEN daalo, phir bot ko Telegram pe koi bhi message bhejo.")
+    cid, name = telegram.find_chat_id()
+    print(f"TELEGRAM_CHAT_ID={cid}   ({name})" if cid else "Bot ko pehle Telegram pe 'hi' bhejo, phir dobara chalao.")
+
+# ------------------------------------------------------------------ schedule (macOS)
+LA = os.path.expanduser("~/Library/LaunchAgents")
+JOBS = {"com.healthshorts.make": "daily", "com.healthshorts.tick": "tick"}
+
+def schedule():
+    if sys.platform != "darwin":
+        raise SystemExit("Yeh command Mac ke liye hai. Linux pe cron use karo (README dekho).")
+    os.makedirs(LA, exist_ok=True)
+    sc = cfg()["schedule"]
+    hh, mm = map(int, sc["make_at"].split(":"))
+    path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    for label, cmd in JOBS.items():
+        plist = {"Label": label, "ProgramArguments": [sys.executable, str(ROOT / "agent.py"), cmd],
+                 "WorkingDirectory": str(ROOT), "EnvironmentVariables": {"PATH": path},
+                 "StandardOutPath": str(ROOT / "data" / f"{cmd}.out.log"),
+                 "StandardErrorPath": str(ROOT / "data" / f"{cmd}.err.log")}
+        if cmd == "daily":
+            plist["StartCalendarInterval"] = {"Hour": hh, "Minute": mm}
+            plist["RunAtLoad"] = True      # laptop on/login hote hi bhi check: aaj ki video bani? nahi toh banao
+        else:
+            plist["StartInterval"] = int(sc["tick_every_minutes"]) * 60
+        f = os.path.join(LA, f"{label}.plist")
+        (ROOT / "data").mkdir(exist_ok=True)
+        with open(f, "wb") as fh:
+            plistlib.dump(plist, fh)
+        subprocess.run(["launchctl", "unload", f], capture_output=True)
+        subprocess.run(["launchctl", "load", f], check=True)
+    print(f"✅ Scheduled: roz {sc['make_at']} pe naya short (laptop baad mein on hua toh tab), "
+          f"har {sc['tick_every_minutes']} min pe approval/upload check.")
+    print("   Din mein ek hi video banegi. Band karne ke liye: python agent.py unschedule")
+
+def unschedule():
+    for label in JOBS:
+        f = os.path.join(LA, f"{label}.plist")
+        if os.path.exists(f):
+            subprocess.run(["launchctl", "unload", f], capture_output=True)
+            os.remove(f)
+    print("Schedule hata diya.")
+
+# ------------------------------------------------------------------ main
+if __name__ == "__main__":
+    a = sys.argv[1:] or ["help"]
+    cmd = a[0]
+    if cmd == "make": make()
+    elif cmd == "resume" and len(a) > 1: make(a[1])
+    elif cmd == "daily": daily()
+    elif cmd == "tick": tick()
+    elif cmd == "approve" and len(a) > 1: set_status(a[1], "approved")
+    elif cmd == "reject" and len(a) > 1: set_status(a[1], "rejected")
+    elif cmd == "list": list_eps()
+    elif cmd == "check": check()
+    elif cmd == "login":
+        from hs import youtube; youtube.login()
+    elif cmd == "telegram-id": telegram_id()
+    elif cmd == "schedule": schedule()
+    elif cmd == "unschedule": unschedule()
+    else: print(__doc__)

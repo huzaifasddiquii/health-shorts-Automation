@@ -1,0 +1,19 @@
+# ---- secrets: NEVER commit these ----
+.env
+client_secret*.json
+token.json
+
+# ---- generated videos, logs, state ----
+data/
+
+# ---- python ----
+.venv/
+__pycache__/
+*.pyc
+
+# ---- your own music (check its license before sharing) ----
+assets/music/*
+!assets/music/.gitkeep
+
+# ---- macOS ----
+.DS_Store

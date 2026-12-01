@@ -1,0 +1,49 @@
+Write a 35-50 second YouTube Short as a FUNNY ANIMATED STORY set INSIDE THE HUMAN BODY.
+
+Topic: {{topic}}
+Angle: {{angle}}
+Hashtags trending in this niche right now (pick only the relevant ones): {{trending}}
+{{feedback}}
+
+THE FORMAT (very important - this format is getting millions of views):
+- Body ke organs CARTOON CHARACTERS hain with desi names and personalities, e.g. "Brain Babu" (chashma, thoda dramatic),
+  "Petu Lal" (stomach, mooch, helmet wala supervisor), "Liver Lalit", "Dil Dhadkan" (heart), "Kidney Kaka", "Lungs Laila".
+  Pick 2-4 characters that fit THIS topic. Body ke andar unki duniya hai: factory, control room, guffa, pipelines, chhote workers.
+- "Malik" = the human whose body it is. Story: Malik ki ek aadat (e.g. raat ko chai-biscuit) -> andar organs pareshaan ->
+  ek character science samjhata hai (simple, 1 surprising fact/number) -> Malik sudhar jaata hai -> andar party / sab khush.
+- A narrator tells the story in Hinglish, bolchaal wali, funny, with short quoted dialogues of characters
+  (jaise: Brain Babu chillaye, "Arre Malik, phir se chai!").
+- Line 1 = HOOK (max 10 words) that drops us straight into the drama. No "Hello dosto".
+- Last line = loop line that connects back to line 1 so the video replays.
+- {{lines_min}} to {{lines_max}} lines, each 6-12 words. Every line = one scene.
+
+CLARITY RULES (very important):
+- Ek line = ek hi baat. Short, simple, bolne mein aasaan. Koi lambi ya ulajhi hui line nahi.
+- Rozmarra ke words use karo; medical word aaye toh turant simple matlab do ("Melatonin, yaani neend wala hormone").
+- Story ka flow saaf ho: Problem -> Kyun hota hai (1 clear fact) -> Kya karein (1 clear tip) -> Happy ending.
+- Har line pichhli line se connect ho, beech mein topic mat badlo.
+- Dialogues chhote aur funny, max 6 words.
+
+FOR EVERY LINE give:
+- "caption": the line in Roman Hinglish (shown as small subtitle).
+- "tts": the SAME line for the voice engine, written FULLY in Devanagari - English words bhi Devanagari mein
+   phonetically likho taaki Hindi voice sahi bole (lunch -> लंच, brain -> ब्रेन, blood sugar -> ब्लड शुगर,
+   digestion -> डाइजेशन). Numbers ko words mein likho (30% -> तीस परसेंट). Commas se natural pause do, "..." mat use karo.
+   Example caption: "Brain Babu chillaye, Malik phir se chai!"  tts: "ब्रेन बाबू चिल्लाए, मालिक फिर से चाय!"
+- "image_prompt": ENGLISH description of the SCENE for an AI image: which characters (use their exact names), what they are
+   doing, their expression, the place inside the body (factory / control room / cave / pipes), camera angle (close-up, wide).
+   For Malik scenes, show the human (young Indian man) in his room/office. One clear moment per scene. No text or signs.
+- "broll": 2-3 word ENGLISH stock-video query (backup only).
+
+Return JSON:
+{
+ "title": "ROMAN HINGLISH story title under 70 chars with the main search keyword early, curiosity, 1 emoji max, ends with #shorts. e.g. 'Malik ne chai chhodi, body mein party! 🎉 #shorts'",
+ "hook_text": "2-5 word on-screen hook in ROMAN HINGLISH, e.g. 'MALIK SUDHAR GAYA?'",
+ "characters": [{"name": "Brain Babu", "look": "ENGLISH: fixed look used in every image - e.g. cute pink brain character with round glasses, white shirt and red tie, big expressive eyes"}],
+ "lines": [{"caption": "...", "tts": "...", "image_prompt": "...", "broll": "..."}],
+ "description": "3-4 line Hinglish description (first line = strong curiosity hook with the main keyword) + 'Sources:' list + 'Yeh video sirf jaankari ke liye hai, medical advice nahi. Koi bhi problem ho toh doctor se milein.' (NO hashtags here - added automatically)",
+ "hashtags": ["5-8 hashtags for THIS video: mix of specific topic tags (#neend, #sleeptips), broad niche tags (#healthtips, #healthyhabits) and Hindi audience tags (#hindi, #healthtipsinhindi). Prefer the trending ones above when relevant. No #viral/#fyp spam."],
+ "tags": ["10-15 search keywords (no #), mix Hindi/English, e.g. 'raat ko neend kyu nahi aati'"],
+ "sources": [{"name": "organisation or paper", "url": "real URL you are confident exists, else empty string"}],
+ "pinned_comment": "one fun question to the audience in Hinglish"
+}
