@@ -30,8 +30,9 @@ def send_for_approval(ep, video, script):
              files={"video": f})
     log(f"telegram: {ep} bheja approval ke liye")
 
-def poll(offset):
-    """Returns (decisions {ep: 'ok'|'no'}, new_offset)."""
+def poll(offset, pending=None):
+    """Returns (decisions {ep: 'ok'|'no'}, new_offset). pending = episodes jo abhi approval ke liye ruke hain."""
+    from .core import log
     out = {}
     for u in _api("getUpdates", data={"offset": offset, "timeout": 0, "allowed_updates": '["callback_query"]'}):
         offset = u["update_id"] + 1
@@ -39,9 +40,16 @@ def poll(offset):
         if not cq or str(cq["message"]["chat"]["id"]) != str(env("TELEGRAM_CHAT_ID")):
             continue
         action, ep = cq["data"].split(":", 1)
+        if pending is not None and ep not in pending:
+            log(f"telegram: {ep} ka button dabaya, par {ep} approval ke liye pending nahi hai - ignore")
+            _api("answerCallbackQuery", data={"callback_query_id": cq["id"], "show_alert": "true",
+                                              "text": f"⚠️ {ep} purani video hai (pending nahi). Sabse naye message ka button dabao."})
+            continue
         out[ep] = action
+        log(f"telegram: {ep} -> {'APPROVE' if action == 'ok' else 'REJECT'} button mila")
         _api("answerCallbackQuery", data={"callback_query_id": cq["id"],
-                                          "text": "Approved! Upload ho jaayega 🚀" if action == "ok" else "Rejected ❌"})
+                                          "text": f"✅ {ep} approved! 5 min mein upload 🚀" if action == "ok" else f"❌ {ep} rejected"})
+        notify(f"✅ {ep} approve ho gaya - upload ho raha hai" if action == "ok" else f"❌ {ep} reject kar diya")
     return out, offset
 
 def notify(text):

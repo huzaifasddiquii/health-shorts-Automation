@@ -110,7 +110,8 @@ def tick():
     from hs import telegram, youtube
     s = load_state()
     if telegram.enabled():
-        decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0))
+        pending = {k for k, e in s["episodes"].items() if e["status"] == "awaiting_approval"}
+        decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0), pending)
         for ep, a in decisions.items():
             if ep in s["episodes"] and s["episodes"][ep]["status"] == "awaiting_approval":
                 s["episodes"][ep]["status"] = "approved" if a == "ok" else "rejected"
