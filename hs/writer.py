@@ -63,6 +63,7 @@ def write_script(topic, trending=None):
         try:
             s = _check_shape(ask_json(_system(), prompt("script", topic=topic["topic"], angle=topic["angle"],
                                                         feedback=feedback, trending=" ".join(trending or []) or "(no data today)",
+                                                        host=(cfg().get("host") or {}).get("name", "the doctor"),
                                                         lines_min=str(sc["lines_min"]),
                                                         lines_max=str(sc["lines_max"])), 0.85))
         except ValueError as e:

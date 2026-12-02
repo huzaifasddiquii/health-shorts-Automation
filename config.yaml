@@ -6,6 +6,12 @@ channel:
   audience: "16-35 saal ke Indian log jo health ke baare mein jaanna chahte hain, doctor nahi hain"
   language: "Hinglish (roman script captions, conversational, thoda funny)"
 
+# ---------- Host character (har video mein aata hai = channel ki pehchaan) ----------
+host:
+  name: "Dr. Nimbu"
+  look: "cute 3D Pixar-style character with a bright yellow lemon-shaped head and friendly face, round black glasses, warm smile, white doctor coat over light blue shirt and navy tie, stethoscope around neck, dark trousers, black shoes"
+  # look badla? assets/host.jpg delete kar do - nayi reference image ban jaayegi
+
 # ---------- Research (YouTube Data API, optional) ----------
 research:
   enabled: true                     # YT_API_KEY na ho toh apne aap skip
@@ -55,8 +61,11 @@ align:
 # ---------- Visuals ----------
 visuals:
   order: ["cloudflare", "pixabay", "pexels"]   # pehle free AI cartoon image, stock video sirf backup
+  cf_models: ["@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-1-schnell"]   # pehla: vertical + host same; doosra: backup
+  width: 1088
+  height: 1920
   ai_model: "flux"
-  ai_style: "3D Pixar Disney style animated movie still, cute expressive cartoon characters with big eyes, whimsical world inside the human body, warm cinematic lighting, vibrant colors, highly detailed, main subject centered in frame, no text, no letters, no watermark"
+  ai_style: "high-end 3D animated movie still, Pixar quality render, expressive characters with realistic skin and tissue textures, subsurface scattering, warm soft volumetric lighting, cinematic shallow depth of field, rich detailed background inside the human body, vertical 9:16 composition filling the frame, ultra detailed, no text, no letters, no watermark"
   ai_gap_seconds: 16                    # free AI images: ~1 har 15 sec
 
 # ---------- Video ----------

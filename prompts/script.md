@@ -9,6 +9,8 @@ THE FORMAT (very important - this format is getting millions of views):
 - Body ke organs CARTOON CHARACTERS hain with desi names and personalities, e.g. "Brain Babu" (chashma, thoda dramatic),
   "Petu Lal" (stomach, mooch, helmet wala supervisor), "Liver Lalit", "Dil Dhadkan" (heart), "Kidney Kaka", "Lungs Laila".
   Pick 2-4 characters that fit THIS topic. Body ke andar unki duniya hai: factory, control room, guffa, pipelines, chhote workers.
+- HOST: {{host}} is the channel's doctor-host. He appears in the FIRST scene (introduces the drama in 1 line) and in the
+  scene that gives the TIP, and can appear in the last scene. Mention him by exact name in those image_prompts.
 - "Malik" = the human whose body it is. Story: Malik ki ek aadat (e.g. raat ko chai-biscuit) -> andar organs pareshaan ->
   ek character science samjhata hai (simple, 1 surprising fact/number) -> Malik sudhar jaata hai -> andar party / sab khush.
 - A narrator tells the story in Hinglish, bolchaal wali, funny, with short quoted dialogues of characters

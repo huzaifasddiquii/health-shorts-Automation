@@ -64,36 +64,76 @@ def _stock(query, used):
                     return hit
     return None
 
-# ---------------- free AI image: Cloudflare Workers AI (FLUX schnell) ----------------
-CF_MODEL = "@cf/black-forest-labs/flux-1-schnell"
-def _cf_image(prompt, path, seed):
+# ---------------- free AI image: Cloudflare Workers AI ----------------
+# FLUX.2 [klein] 9B: vertical 9:16 + host reference image (same chehra har scene mein)
+# FLUX.1 schnell   : backup (square, no reference)
+_dead_models = set()
+
+def _cf_call(model, prompt, ref=None):
+    acc, tok = env("CF_ACCOUNT_ID"), env("CF_API_TOKEN")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{model}"
+    hdr = {"Authorization": f"Bearer {tok}"}
+    if "flux-2" in model:
+        v = cfg()["video"]
+        form = {"prompt": (None, prompt[:2000]), "width": (None, str(cfg()["visuals"].get("width", 1088))),
+                "height": (None, str(cfg()["visuals"].get("height", 1920)))}
+        if ref is not None and ref.exists():
+            form["input_image_0"] = (ref.name, ref.read_bytes(), "image/jpeg")
+        return requests.post(url, headers=hdr, files=form, timeout=150)
+    return requests.post(url, headers=hdr, json={"prompt": prompt[:2000], "steps": 8}, timeout=120)
+
+def _cf_image(prompt, path, seed=None, ref=None):
     acc, tok = env("CF_ACCOUNT_ID"), env("CF_API_TOKEN")
     if not (acc and tok):
         log("broll: ⚠️ CF_ACCOUNT_ID / CF_API_TOKEN .env mein nahi hai - AI images nahi banengi")
         return None
     vc = cfg()["visuals"]
     full = f"{prompt}, {vc['ai_style']}"
-    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/{CF_MODEL}"
-    for attempt in range(3):
-        try:
-            r = requests.post(url, headers={"Authorization": f"Bearer {tok}"},
-                              json={"prompt": full[:2000], "steps": 8}, timeout=120)
-        except requests.RequestException as e:
-            log(f"broll: Cloudflare timeout ({str(e)[:80]}), retry")
+    if ref is not None and ref.exists():
+        full = ("Keep the character from image 0 exactly the same (same face, head, glasses, clothes). " + full)
+    for model in vc.get("cf_models", ["@cf/black-forest-labs/flux-1-schnell"]):
+        if model in _dead_models:
             continue
-        if r.status_code == 200:
-            img = (r.json().get("result") or {}).get("image")
-            if img:
-                path.write_bytes(base64.b64decode(img))
-                return path
-        log(f"broll: Cloudflare {r.status_code} {r.text[:150]}")
-        if r.status_code in (400, 401, 403):   # galat input / token - retry bekaar
-            return None
-        if r.status_code == 429 or "neuron" in r.text.lower():   # aaj ka free quota khatam
-            log("broll: Cloudflare ka aaj ka free quota khatam")
-            return None
-        time.sleep(3)
+        for attempt in range(2):
+            try:
+                r = _cf_call(model, full, ref if "flux-2" in model else None)
+            except requests.RequestException as e:
+                log(f"broll: {model.split('/')[-1]} timeout ({str(e)[:60]})")
+                continue
+            if r.status_code == 200:
+                try:
+                    img = (r.json().get("result") or {}).get("image")
+                except ValueError:
+                    img = None
+                if img:
+                    if img.startswith("http"):
+                        path.write_bytes(requests.get(img, timeout=60).content)
+                    else:
+                        path.write_bytes(base64.b64decode(img.split(",")[-1]))
+                    return path
+            log(f"broll: {model.split('/')[-1]} {r.status_code} {r.text[:140]}")
+            if r.status_code in (400, 401, 403, 404, 429) or "neuron" in r.text.lower():
+                if "NSFW" not in r.text:
+                    _dead_models.add(model)           # is run mein agla model try karo
+                break
+            time.sleep(3)
     return None
+
+def host_ref(folder):
+    """Host character ki ek reference image (ek baar banti hai, assets/ mein save) - har scene mein same look."""
+    h = cfg().get("host") or {}
+    if not h.get("name"):
+        return None
+    from .core import ROOT
+    ref = ROOT / "assets" / "host.jpg"
+    if ref.exists() and ref.stat().st_size > 20000:
+        return ref
+    p = (f"Full body character design of {h['name']}: {h['look']}, standing, friendly pose, facing camera, "
+         f"plain soft pastel background")
+    got = _cf_image(p, ref)
+    if got:
+        log(f"broll: host '{h['name']}' ki reference image bani -> assets/host.jpg (pasand na aaye toh delete karke dobara)")
+    return got
 
 # ---------------- AI image: Pollinations (backup) ----------------
 _last_ai = 0.0
@@ -131,6 +171,9 @@ def _mark_pollinations_dead():
 def _scene_prompt(line, characters):
     """Scene + har character ka fixed look, taaki har image mein woh same dikhe."""
     scene = line.get("image_prompt") or line.get("broll", "")
+    h = cfg().get("host") or {}
+    if h.get("name") and not any(c.get("name") == h["name"] for c in characters):
+        characters = characters + [{"name": h["name"], "look": h["look"]}]
     looks = [f'{c["name"]}: {c["look"]}' for c in characters if c.get("name", "").lower() in scene.lower()]
     return scene + (". Characters - " + "; ".join(looks) if looks else "")
 
@@ -143,6 +186,8 @@ def get_visuals(lines, folder, characters=None):
     index = folder / "index.json"                       # kaunsi image kis prompt se bani
     done = json.loads(index.read_text()) if index.exists() else {}
     seed = random.randint(1, 10**6)
+    href = host_ref(folder) if "cloudflare" in order else None
+    hname = (cfg().get("host") or {}).get("name", "").lower()
     for i, line in enumerate(lines):
         got = None
         old_img, old_clip = folder / f"img{i:02d}.jpg", folder / f"clip{i:02d}.mp4"
@@ -159,7 +204,9 @@ def get_visuals(lines, folder, characters=None):
                     used.add(hit[0])
                     got = ("video", _download(hit[1], folder / f"clip{i:02d}.mp4"))
             elif src == "cloudflare" and got is None:
-                p = _cf_image(_scene_prompt(line, characters), folder / f"img{i:02d}.jpg", seed)   # same seed = same look
+                sp = _scene_prompt(line, characters)
+                use_ref = href if (hname and hname in sp.lower()) else None
+                p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref)
                 if p:
                     got = ("image", p)
             elif src in ("ai", "pollinations") and got is None and not _pollinations_dead:
