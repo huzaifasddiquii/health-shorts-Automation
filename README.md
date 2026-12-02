@@ -154,6 +154,7 @@ Done. From now on, all you do is **open your laptop and tap ✅ Approve on Teleg
 | `python agent.py daily` | Makes today's Short **only if** none was made today (used by the schedule) |
 | `python agent.py resume e003` | Continues a failed/old episode from where it stopped (reuses finished voice lines & images) |
 | `python agent.py list` | All episodes with status and YouTube links |
+| `python agent.py caption e004` | Ready Instagram caption for that episode (printed + sent on Telegram) |
 | `python agent.py approve e003` | Approve without Telegram |
 | `python agent.py reject e003` | Reject an episode |
 | `python agent.py tick` | Reads Telegram approvals and uploads approved videos |
@@ -249,7 +250,7 @@ health-shorts-Automation/
 
 ## 🗺️ Ideas for later
 
-- Instagram Reels auto-upload (needs a Professional account linked to a Facebook Page)
+- Instagram Reels auto-upload (for now: download the video from Telegram and post it manually - a ready Instagram caption is sent on Telegram with every video)
 - Moving characters with an image-to-video model (paid, ~₹70/video)
 - Automatic background-music picker
 

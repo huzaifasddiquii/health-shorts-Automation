@@ -94,3 +94,7 @@ publish:
 schedule:
   make_at: "14:00"                  # Gemini ka daily free quota ~1:30 PM IST reset hota hai - uske baad banao
   tick_every_minutes: 5             # approval check + upload
+
+# ---------- Instagram (manual upload - caption Telegram pe aata hai) ----------
+instagram:
+  base_hashtags: ["#healthtips", "#healthtipsinhindi", "#reels", "#healthyhabits"]   # max 5 total lagte hain

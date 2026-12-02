@@ -47,5 +47,6 @@ Return JSON:
  "hashtags": ["5-8 hashtags for THIS video: mix of specific topic tags (#neend, #sleeptips), broad niche tags (#healthtips, #healthyhabits) and Hindi audience tags (#hindi, #healthtipsinhindi). Prefer the trending ones above when relevant. No #viral/#fyp spam."],
  "tags": ["10-15 search keywords (no #), mix Hindi/English, e.g. 'raat ko neend kyu nahi aati'"],
  "sources": [{"name": "organisation or paper", "url": "real URL you are confident exists, else empty string"}],
- "pinned_comment": "one fun question to the audience in Hinglish"
+ "pinned_comment": "one fun question to the audience in Hinglish",
+ "ig_caption": "Instagram Reel caption in trendy Hinglish (roman script): line 1 = scroll-stopping hook with 1-2 emojis (relatable, a little funny, e.g. 'POV: tum bhi raat 2 baje tak reels dekhte ho 😵'); then 2-3 short lines with the key fact + the one simple tip; then a CTA line like 'Save karo 📌 aur us dost ko bhejo jo yeh roz karta hai 👇'; then a comment question. Use line breaks, max ~6 lines, NO hashtags (added automatically), no medical promises."
 }

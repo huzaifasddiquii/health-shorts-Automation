@@ -29,6 +29,37 @@ def send_for_approval(ep, video, script):
                                 "supports_streaming": "true", "reply_markup": json.dumps(kb)},
              files={"video": f})
     log(f"telegram: {ep} bheja approval ke liye")
+    try:
+        ig = insta_caption(script)
+        _api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "parse_mode": "HTML",
+                                  "text": f"📸 Instagram caption ({ep}) - tap karke copy karo:\n\n<pre>{_esc(ig)}</pre>"[:4000]})
+    except Exception as e:
+        log(f"telegram: insta caption skip - {e}")
+
+def _esc(s):
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+def insta_caption(script):
+    """Trendy Instagram caption: AI wala ig_caption (ya title+description se banao) + handle + 5 hashtags."""
+    import re
+    from .core import cfg
+    c = cfg()
+    body = (script.get("ig_caption") or "").strip()
+    if not body:                                    # purani scripts ke liye fallback
+        hook = re.sub(r"\s*#\w+", "", script.get("title", "")).strip()
+        desc = script.get("description", "").split("\n\n")[0].strip()
+        q = script.get("pinned_comment", "").strip()
+        body = "\n\n".join(x for x in [hook, desc, "Save karo 📌 aur us dost ko bhejo jise yeh sunna chahiye 👇", q] if x)
+    body = re.sub(r"(\s*#[\w\u0900-\u097F]+)+\s*$", "", body)
+    tags, seen = [], set()
+    for h in script.get("hashtags", []) + c.get("instagram", {}).get("base_hashtags", ["#healthtips", "#healthtipsinhindi", "#reels"]):
+        h = "#" + re.sub(r"[^\w\u0900-\u097F]", "", h.lstrip("#"))
+        if len(h) > 2 and h.lower() not in seen and h.lower() not in ("#shorts", "#hindi"):
+            seen.add(h.lower()); tags.append(h)
+    host = c.get("host", {}).get("name", "")
+    follow = f"Roz ek health fact {host} ke saath 🍋 Follow karo!" if host else "Roz ek health fact 🍋 Follow karo!"
+    note = "⚠️ Sirf jaankari ke liye, medical advice nahi."
+    return f"{body}\n\n{follow}\n{note}\n\n{' '.join(tags[:5])}"
 
 def poll(offset, pending=None):
     """Returns (decisions {ep: 'ok'|'no'}, new_offset). pending = episodes jo abhi approval ke liye ruke hain."""

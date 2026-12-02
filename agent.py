@@ -167,6 +167,17 @@ def check():
     music = list((ROOT / 'assets' / 'music').glob('*.mp3'))
     print(f"{ok(music)} Background music  ({len(music)} files in assets/music - optional)")
 
+def insta_caption(ep):
+    """Instagram caption print karo + Telegram pe bhejo (manual Reel upload ke liye)."""
+    from hs import telegram
+    script = json.loads((EPISODES / ep / "script.json").read_text(encoding="utf-8"))
+    text = telegram.insta_caption(script)
+    print(text)
+    if telegram.enabled():
+        telegram._api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "parse_mode": "HTML",
+                      "text": f"📸 Instagram caption ({ep}):\n\n<pre>{telegram._esc(text)}</pre>"[:4000]})
+        print("\nTelegram pe bhi bhej diya ✅")
+
 def list_eps():
     s = load_state()
     if not s["episodes"]:
@@ -232,6 +243,7 @@ if __name__ == "__main__":
     elif cmd == "approve" and len(a) > 1: set_status(a[1], "approved")
     elif cmd == "reject" and len(a) > 1: set_status(a[1], "rejected")
     elif cmd == "list": list_eps()
+    elif cmd == "caption" and len(a) > 1: insta_caption(a[1])
     elif cmd == "check": check()
     elif cmd == "login":
         from hs import youtube; youtube.login()
