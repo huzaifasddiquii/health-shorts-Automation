@@ -16,7 +16,11 @@ THE FORMAT (very important - this format is getting millions of views):
 - A narrator tells the story in Hinglish, bolchaal wali, funny, with short quoted dialogues of characters
   (jaise: Brain Babu chillaye, "Arre Malik, phir se chai!").
 - Line 1 = HOOK (max 10 words) that drops us straight into the drama. No "Hello dosto".
+- SECOND-LAST line = COMMENT CTA: {{host}} looks at the camera and asks ONE fun, specific question that viewers can
+  answer in 1-3 words or an emoji, and says "comment mein batao" (e.g. "Dr. Nimbu pooche, tum kitni der rok sakte ho? Comment mein batao!").
+  Relatable/funny, never about private medical details. Its image_prompt: {{host}} facing the camera, pointing at the viewer, curious smile.
 - Last line = loop line that connects back to line 1 so the video replays.
+- "pinned_comment" and the question in "ig_caption" = the SAME question as the CTA line.
 - {{lines_min}} to {{lines_max}} lines, each 6-12 words. Every line = one scene.
 
 CLARITY RULES (very important):
@@ -36,6 +40,26 @@ FOR EVERY LINE give:
    doing, their expression, the place inside the body (factory / control room / cave / pipes), camera angle (close-up, wide).
    For Malik scenes, show the human (young Indian man) in his room/office. One clear moment per scene. No text or signs.
 - "broll": 2-3 word ENGLISH stock-video query (backup only).
+
+BEST EXAMPLE - channel ki sabse achi video (viewers ko pasand aayi). Iska STYLE, PACE aur STRUCTURE copy karo,
+TOPIC nahi. Har line chhoti, punchy, rhyme/rhythm wali; organs funny drama karte hain; Dr. Nimbu fact + tip deta hai;
+ending mein Malik wapas wahi aadat shuru karta hai (funny loop):
+  Topic: Pee rokna  |  hook_text: "PEE ROKNE KE NUKSAN"
+  Characters: Brain Babu (pink brain, round glasses, red tie), Bladder Bubloo (blue balloon bladder, anxious eyes),
+              Kidney Kaka (two bean kidneys, white mustaches, worker helmets), Dr. Nimbu (host)
+  1. Malik bola bas ek aur match, bathroom gaya bhool!
+  2. Andar control room mein Bladder Bubloo fatne ko taiyar!
+  3. Brain Babu chillaye, Malik jaldi ja washroom!
+  4. Kidney Kaka bole, pressure badh raha hai andar!
+  5. Aksar zyaada der pee rokne se kidneys par bhi pressure pad sakta hai.
+  6. Dr. Nimbu bole, baar baar pee rokne se UTI aur bacteria ka khatra badh sakta hai.
+  7. Malik game chhod ke bhaga, tab jaan mein jaan aayi!
+  8. Bladder Bubloo relax hua, aur Malik bola next time pakka time par!
+  9. Toh game ke chakkar mein, washroom mat karo delay!
+  (+ ab yahan CTA line aati: Dr. Nimbu pooche, tum kitni der rok sakte ho? Comment mein batao!)
+  10. Kyunki Malik bola bas ek aur match...
+Is example jaisa hi relatable roz-ki-aadat wala setup, organs ke desi funny naam (Babu/Kaka/Bubloo style), aur
+ek clear tip rakho. Bas Dr. Nimbu ko PEHLE scene mein bhi zaroor dikhao (upar HOST rule).
 
 Return JSON:
 {
