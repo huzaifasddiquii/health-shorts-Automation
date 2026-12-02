@@ -22,7 +22,10 @@ def send_for_approval(ep, video, script):
     kb = {"inline_keyboard": [[{"text": "✅ Approve", "callback_data": f"ok:{ep}"},
                                {"text": "❌ Reject", "callback_data": f"no:{ep}"}]]}
     with open(video, "rb") as f:
+        from .core import cfg, duration
+        v = cfg()["video"]
         _api("sendVideo", data={"chat_id": env("TELEGRAM_CHAT_ID"), "caption": caption[:1000],
+                                "width": v["width"], "height": v["height"], "duration": int(duration(video)),
                                 "supports_streaming": "true", "reply_markup": json.dumps(kb)},
              files={"video": f})
     log(f"telegram: {ep} bheja approval ke liye")
