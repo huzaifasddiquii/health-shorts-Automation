@@ -113,7 +113,7 @@ def _cf_image(prompt, path, seed=None, ref=None):
                     return path
             log(f"broll: {model.split('/')[-1]} {r.status_code} {r.text[:140]}")
             if r.status_code in (400, 401, 403, 404, 429) or "neuron" in r.text.lower():
-                if "NSFW" not in r.text:
+                if not any(w in r.text.lower() for w in ("nsfw", "flagged", "8007")):
                     _dead_models.add(model)           # is run mein agla model try karo
                 break
             time.sleep(3)
@@ -172,8 +172,9 @@ def _scene_prompt(line, characters):
     """Scene + har character ka fixed look, taaki har image mein woh same dikhe."""
     scene = line.get("image_prompt") or line.get("broll", "")
     h = cfg().get("host") or {}
-    if h.get("name") and not any(c.get("name") == h["name"] for c in characters):
-        characters = characters + [{"name": h["name"], "look": h["look"]}]
+    if h.get("name"):            # host ka look hamesha config se - script wala look ignore
+        characters = [c for c in characters if c.get("name", "").lower() != h["name"].lower()] \
+                     + [{"name": h["name"], "look": h["look"]}]
     looks = [f'{c["name"]}: {c["look"]}' for c in characters if c.get("name", "").lower() in scene.lower()]
     return scene + (". Characters - " + "; ".join(looks) if looks else "")
 
@@ -217,6 +218,24 @@ def get_visuals(lines, folder, characters=None):
                     _mark_pollinations_dead()
             if got:
                 break
+        if not got and "cloudflare" in order:      # prompt flag hua? simple family-friendly version try karo
+            names = [c["name"] for c in characters + [{"name": (cfg().get("host") or {}).get("name", "")}]
+                     if c.get("name") and c["name"].lower() in (line.get("image_prompt", "") or "").lower()]
+            safe = (f"Cute wholesome family-friendly cartoon scene, {', '.join(names) or 'happy cartoon organ characters'} "
+                    f"smiling inside a bright colorful cartoon control room")
+            sp = _scene_prompt({"image_prompt": safe}, characters)
+            use_ref = href if (hname and hname in sp.lower()) else None
+            p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref)
+            if p:
+                got = ("image", p)
+                log(f"broll: scene {i} safe prompt se bani")
+        if not got:                                  # ab bhi nahi? pichhli/agli image dobara use karo
+            prev = next((o for o in reversed(out) if o[0]), None)
+            if prev:
+                out.append(prev)
+                stats[prev[0]] += 1
+                log(f"broll: scene {i} ki image nahi bani - pichhli image reuse (colour card nahi)")
+                continue
         if got and got[1] is not None:
             done[Path(got[1]).name] = key
             index.write_text(json.dumps(done, indent=1))

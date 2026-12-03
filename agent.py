@@ -51,7 +51,7 @@ def make(ep=None):
         blank = sum(1 for k, _ in visuals if k is None)
         if blank > len(visuals) // 2:
             raise RuntimeError(f"{blank}/{len(visuals)} images nahi bani (Cloudflare free quota khatam?) - "
-                               f"colour-card video nahi bhejunga, 1 ghante baad khud dobara try hoga")
+                               f"colour-card video nahi bhejunga, kal 2 baje khud dobara try hoga")
         video = render.render(script, spans, visuals, d, word_times)
         s = load_state()
         if script["topic"]["topic"] not in s["topics_done"]:
@@ -69,7 +69,12 @@ def make(ep=None):
         s = load_state()
         s["episodes"][ep]["status"] = "failed"
         s["episodes"][ep]["error"] = str(e)[:500]
-        s["episodes"][ep]["retry_after"] = (dt.datetime.now() + dt.timedelta(hours=1)).isoformat(timespec="seconds")
+        wait = dt.timedelta(hours=1)
+        if "quota" in str(e).lower():        # Cloudflare ka quota 5:30 AM IST pe hi bharta hai - aaj dobara try bekaar
+            h, m = map(int, cfg()["schedule"]["make_at"].split(":"))
+            nxt = (dt.datetime.now() + dt.timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0)
+            wait = nxt - dt.datetime.now()
+        s["episodes"][ep]["retry_after"] = (dt.datetime.now() + wait).isoformat(timespec="seconds")
         save_state(s)
         log(f"{ep} FAILED: {e}\n   dobara try: python agent.py resume {ep}")
         _notify(f"❌ {ep} fail hua: {str(e)[:300]}")

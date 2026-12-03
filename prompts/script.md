@@ -11,6 +11,8 @@ THE FORMAT (very important - this format is getting millions of views):
   Pick 2-4 characters that fit THIS topic. Body ke andar unki duniya hai: factory, control room, guffa, pipelines, chhote workers.
 - HOST: {{host}} is the channel's doctor-host. He appears in the FIRST scene (introduces the drama in 1 line) and in the
   scene that gives the TIP, and can appear in the last scene. Mention him by exact name in those image_prompts.
+- Do NOT put {{host}} in the "characters" list - his look is fixed by the channel (yellow lemon head). Only organ characters go there.
+- image_prompt must stay family-friendly and non-graphic (no gore, no body fluids, no "dropping into stomach" type scenes) - image AI blocks such prompts.
 - "Malik" = the human whose body it is. Story: Malik ki ek aadat (e.g. raat ko chai-biscuit) -> andar organs pareshaan ->
   ek character science samjhata hai (simple, 1 surprising fact/number) -> Malik sudhar jaata hai -> andar party / sab khush.
 - A narrator tells the story in Hinglish, bolchaal wali, funny, with short quoted dialogues of characters
