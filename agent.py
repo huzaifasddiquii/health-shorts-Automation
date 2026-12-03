@@ -238,10 +238,14 @@ def schedule():
     hh, mm = map(int, sc["make_at"].split(":"))
     path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
     for label, cmd in JOBS.items():
+        # Desktop/Documents/Downloads macOS-protected hain: launchd wahan log nahi likh sakta (error 78).
+        # Isliye logs ~/Library/Logs/healthshorts mein; folder ka kaam python khud karta hai (Full Disk Access).
+        logs = os.path.expanduser("~/Library/Logs/healthshorts")
+        os.makedirs(logs, exist_ok=True)
         plist = {"Label": label, "ProgramArguments": [sys.executable, str(ROOT / "agent.py"), cmd],
-                 "WorkingDirectory": str(ROOT), "EnvironmentVariables": {"PATH": path},
-                 "StandardOutPath": str(ROOT / "data" / f"{cmd}.out.log"),
-                 "StandardErrorPath": str(ROOT / "data" / f"{cmd}.err.log")}
+                 "EnvironmentVariables": {"PATH": path},
+                 "StandardOutPath": os.path.join(logs, f"{cmd}.out.log"),
+                 "StandardErrorPath": os.path.join(logs, f"{cmd}.err.log")}
         if cmd == "daily":
             plist["StartCalendarInterval"] = {"Hour": hh, "Minute": mm}
             plist["RunAtLoad"] = True      # laptop on/login hote hi bhi check: aaj ki video bani? nahi toh banao
@@ -267,6 +271,7 @@ def unschedule():
 
 # ------------------------------------------------------------------ main
 if __name__ == "__main__":
+    os.chdir(ROOT)
     a = sys.argv[1:] or ["help"]
     cmd = a[0]
     if cmd == "make": make()
