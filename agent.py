@@ -48,6 +48,10 @@ def make(ep=None):
         if word_times:
             spans = align.spans_from(word_times, spans[-1][1])
         visuals = broll.get_visuals(lines, d / "clips", script.get("characters"))
+        blank = sum(1 for k, _ in visuals if k is None)
+        if blank > len(visuals) // 2:
+            raise RuntimeError(f"{blank}/{len(visuals)} images nahi bani (Cloudflare free quota khatam?) - "
+                               f"colour-card video nahi bhejunga, 1 ghante baad khud dobara try hoga")
         video = render.render(script, spans, visuals, d, word_times)
         s = load_state()
         if script["topic"]["topic"] not in s["topics_done"]:
@@ -65,15 +69,43 @@ def make(ep=None):
         s = load_state()
         s["episodes"][ep]["status"] = "failed"
         s["episodes"][ep]["error"] = str(e)[:500]
+        s["episodes"][ep]["retry_after"] = (dt.datetime.now() + dt.timedelta(hours=1)).isoformat(timespec="seconds")
         save_state(s)
         log(f"{ep} FAILED: {e}\n   dobara try: python agent.py resume {ep}")
         _notify(f"❌ {ep} fail hua: {str(e)[:300]}")
         raise SystemExit(1)
 
+def _after_make_time():
+    h, m = map(int, cfg()["schedule"]["make_at"].split(":"))
+    now = dt.datetime.now()
+    return (now.hour, now.minute) >= (h, m)
+
+def _retry_failed():
+    """tick se: fail hui video (jaise image quota) 1 ghante baad apne aap dobara banao, max 3 koshish."""
+    if not _after_make_time():
+        return
+    s = load_state()
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    for ep, e in sorted(s["episodes"].items()):
+        if e["status"] == "failed" and e.get("tries", 0) < 3 and e.get("retry_after", "9999") <= now \
+                and e.get("created", "") >= (dt.datetime.now() - dt.timedelta(days=2)).isoformat():
+            e["tries"] = e.get("tries", 0) + 1
+            e["status"] = "making"
+            save_state(s)
+            log(f"retry: {ep} dobara bana raha hoon (koshish {e['tries']}/3)")
+            try:
+                make(ep)
+            except SystemExit:
+                pass
+            return
+
 def daily():
     """Schedule se chalta hai: aaj ki video pehle se bani hai toh kuch mat karo."""
     s = load_state()
     today = dt.date.today().isoformat()
+    if not _after_make_time():
+        log(f"daily: abhi {dt.datetime.now():%H:%M} - video {cfg()['schedule']['make_at']} ke baad banegi (AI quota tab reset hota hai)")
+        return
     # pehle koi adhoori (failed) video ho toh use poora karo - naya topic nahi
     failed = [k for k, e in sorted(s["episodes"].items()) if e["status"] == "failed" and e.get("tries", 0) < 3]
     if failed:
@@ -135,6 +167,7 @@ def tick():
         shutil.rmtree(EPISODES / ep / "work", ignore_errors=True)
         shutil.rmtree(EPISODES / ep / "clips", ignore_errors=True)
         _notify(f"🚀 {ep} upload ho gaya: https://youtu.be/{vid}\nPublic: {day} {cfg()['publish']['post_time']} IST")
+    _retry_failed()
 
 def set_status(ep, status):
     s = load_state()
