@@ -91,7 +91,8 @@ def _cf_image(prompt, path, seed=None, ref=None):
     vc = cfg()["visuals"]
     full = f"{prompt}, {vc['ai_style']}"
     if ref is not None and ref.exists():
-        full = ("Keep the character from image 0 exactly the same (same face, head, glasses, clothes). " + full)
+        full = ("Use the character from image 0 with the same lemon head, face, round glasses and doctor outfit, "
+                "but in a NEW lively pose and expression that acts out this scene, in a new background. " + full)
     for model in vc.get("cf_models", ["@cf/black-forest-labs/flux-1-schnell"]):
         if model in _dead_models:
             continue
@@ -212,6 +213,11 @@ def get_visuals(lines, folder, characters=None):
                 sp = _scene_prompt(line, characters)
                 use_ref = href if (hname and hname in sp.lower()) else None
                 p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref)
+                if not p and cfg()["visuals"].get("local_fallback", True):   # Cloudflare atka -> Mac pe khud banao
+                    from . import local_image
+                    p = local_image.generate(sp, folder / f"img{i:02d}.jpg", seed)
+                    if p:
+                        log(f"broll: scene {i} Mac pe bani (local)")
                 if p:
                     got = ("image", p)
             elif src in ("ai", "pollinations") and got is None and not _pollinations_dead:

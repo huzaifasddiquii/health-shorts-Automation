@@ -41,6 +41,7 @@ FOR EVERY LINE give:
 - "image_prompt": ENGLISH description of the SCENE for an AI image: which characters (use their exact names), what they are
    doing, their expression, the place inside the body (factory / control room / cave / pipes), camera angle (close-up, wide).
    For Malik scenes, show the human (young Indian man) in his room/office. One clear moment per scene. No text or signs.
+- image_prompt ACCURACY: show EXACTLY what this line says happening, as one clear action with a strong emotion (who does what, where). If a character warns about Malik's habit, show Malik doing the habit and the character reacting. {{host}} scenes: lively gesture (pointing, thumbs up, shocked, explaining) in a clinic or the body control room, never standing stiff, never inside a mouth. Always 3D Pixar style, never flat 2D. Never ask for any written text, signs or labels in the image.
 - "broll": 2-3 word ENGLISH stock-video query (backup only).
 
 BEST EXAMPLE - channel ki sabse achi video (viewers ko pasand aayi). Iska STYLE, PACE aur STRUCTURE copy karo,

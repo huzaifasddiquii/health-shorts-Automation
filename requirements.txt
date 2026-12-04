@@ -8,3 +8,9 @@ google-auth-httplib2>=0.2
 
 # Optional: only needed if you set align.enabled: true in config.yaml
 # faster-whisper>=1.0
+# backup image generator (Mac pe local, free) - Cloudflare atke tab
+torch
+diffusers
+transformers
+accelerate
+peft

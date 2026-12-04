@@ -64,6 +64,7 @@ visuals:
   cf_models: ["@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-1-schnell"]   # pehla: vertical + host same; doosra: backup
   width: 720      # chhoti image = kam Cloudflare quota (~2x zyada images/din); video mein 1080x1920 pe scale hoti hai
   height: 1280
+  local_fallback: true             # Cloudflare quota atke toh Mac M1 pe hi image banao (free, unlimited, thoda slow)
   ai_model: "flux"
   ai_style: "high-end 3D animated movie still, Pixar quality render, expressive characters with realistic skin and tissue textures, subsurface scattering, warm soft volumetric lighting, cinematic shallow depth of field, rich detailed background inside the human body, vertical 9:16 composition filling the frame, ultra detailed, no text, no letters, no watermark"
   ai_gap_seconds: 16                    # free AI images: ~1 har 15 sec

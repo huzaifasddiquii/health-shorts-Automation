@@ -113,6 +113,47 @@ def _gemini_speak(text, out):
         return True
     raise RuntimeError(f"Gemini TTS fail: {last}")
 
+def _trim_tail_burst(path):
+    """Gemini TTS kabhi line ke end mein ~0.1-0.2s ki 'cheeerr' (static) jod deta hai: khaamoshi ke BAAD ek chhota
+    tez noise. Aakhri 0.8s mein >=100ms khaamoshi ke baad <=400ms ka tukda bacha ho toh use kaat do."""
+    import wave, array
+    try:
+        with wave.open(str(path), "rb") as w:
+            sr, n, ch, sw = w.getframerate(), w.getnframes(), w.getnchannels(), w.getsampwidth()
+            if ch != 1 or sw != 2:
+                return False
+            a = array.array("h", w.readframes(n))
+    except Exception:
+        return False
+    f = int(sr * 0.02)                                   # 20ms frames
+    rms = []
+    for s in range(0, len(a) - f + 1, f):
+        seg = a[s:s + f]
+        rms.append((sum(x * x for x in seg) / f) ** 0.5 / 32768)
+    tail = int(0.8 / 0.02)
+    start = max(0, len(rms) - tail)
+    cut, run_len = None, 0
+    for k in range(start, len(rms)):
+        if rms[k] < 0.01:
+            run_len += 1
+            if run_len >= 5:                             # >=100ms chup
+                cut = k - run_len + 1
+        else:
+            if cut is not None and (len(rms) - k) * 0.02 <= 0.4:
+                break                                    # chup ke baad chhota tez tukda = burst
+            if run_len < 5:
+                cut = None if cut is None else cut
+            run_len = 0
+    else:
+        return False                                     # aakhir tak chup hi tha - kuch nahi
+    if cut is None:
+        return False
+    keep = (cut + 3) * f                                 # khaamoshi ka 60ms rakho
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(a[:keep].tobytes())
+    return True
+
 def _gemini_spans(lines, out, total):
     est = _proportional(lines, total)
     pauses = _silences(out)
@@ -198,6 +239,9 @@ def _gemini_per_line(lines, folder):
         index[out.name] = key
         index_f.write_text(json.dumps(index, indent=1))
     index_f.write_text(json.dumps(index, indent=1))
+    fixed = sum(1 for p in parts if _trim_tail_burst(p))
+    if fixed:
+        log(f"voice: {fixed} lines ke end se 'cheeerr' noise kaata")
     durs = [duration(p) for p in parts]
     ins, filt = [], ""
     for i, p in enumerate(parts):

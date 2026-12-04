@@ -154,7 +154,11 @@ def tick():
     s = load_state()
     if telegram.enabled():
         pending = {k for k, e in s["episodes"].items() if e["status"] == "awaiting_approval"}
-        decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0), pending)
+        try:
+            decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0), pending)
+        except Exception as ex:          # internet ka jhatka - agle tick mein dobara; upload/retry rukna nahi chahiye
+            log(f"tick: Telegram check fail ({str(ex)[:80]}) - 5 min baad dobara")
+            decisions = {}
         for ep, a in decisions.items():
             if ep in s["episodes"] and s["episodes"][ep]["status"] == "awaiting_approval":
                 s["episodes"][ep]["status"] = "approved" if a == "ok" else "rejected"
