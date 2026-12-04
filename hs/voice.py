@@ -115,40 +115,52 @@ def _gemini_speak(text, out):
 
 def _trim_tail_burst(path):
     """Gemini TTS kabhi line ke end mein ~0.1-0.2s ki 'cheeerr' (static) jod deta hai: khaamoshi ke BAAD ek chhota
-    tez noise. Aakhri 0.8s mein >=100ms khaamoshi ke baad <=400ms ka tukda bacha ho toh use kaat do."""
-    import wave, array
+    tez noise. Sirf tab kaato jab woh tukda chhota (<=250ms) AUR static jaisa ho (bahut zyada zero-crossings) -
+    asli bola hua shabd kabhi nahi katega. Original .orig.wav mein safe rehta hai."""
+    import wave, array, shutil
+    orig = path.with_suffix(".orig.wav")
+    if not orig.exists():
+        shutil.copyfile(path, orig)
     try:
-        with wave.open(str(path), "rb") as w:
+        with wave.open(str(orig), "rb") as w:
             sr, n, ch, sw = w.getframerate(), w.getnframes(), w.getnchannels(), w.getsampwidth()
             if ch != 1 or sw != 2:
                 return False
             a = array.array("h", w.readframes(n))
     except Exception:
         return False
-    f = int(sr * 0.02)                                   # 20ms frames
-    rms = []
-    for s in range(0, len(a) - f + 1, f):
-        seg = a[s:s + f]
-        rms.append((sum(x * x for x in seg) / f) ** 0.5 / 32768)
-    tail = int(0.8 / 0.02)
-    start = max(0, len(rms) - tail)
-    cut, run_len = None, 0
-    for k in range(start, len(rms)):
-        if rms[k] < 0.01:
+    f = int(sr * 0.02)
+    frames = [a[s:s + f] for s in range(0, len(a) - f + 1, f)]
+    rms = [(sum(x * x for x in seg) / f) ** 0.5 / 32768 for seg in frames]
+    zcr = [sum(1 for i in range(1, f) if (seg[i] >= 0) != (seg[i - 1] >= 0)) / f for seg in frames]
+    # aakhir se peeche: last >=100ms khaamoshi dhundo; uske baad ka hissa = burst (beech mein chhote dip chalenge)
+    k = len(rms) - 1
+    while k >= 0 and rms[k] < 0.01:
+        k -= 1
+    end_burst = k
+    gap_end = None
+    run_len = 0
+    j = end_burst
+    while j >= max(0, end_burst - 20):                   # sirf aakhri ~0.4s mein dekho
+        if rms[j] < 0.01:
             run_len += 1
-            if run_len >= 5:                             # >=100ms chup
-                cut = k - run_len + 1
+            if run_len >= 5:
+                gap_end = j + run_len - 1               # khaamoshi ka aakhri frame
+                break
         else:
-            if cut is not None and (len(rms) - k) * 0.02 <= 0.4:
-                break                                    # chup ke baad chhota tez tukda = burst
-            if run_len < 5:
-                cut = None if cut is None else cut
             run_len = 0
-    else:
-        return False                                     # aakhir tak chup hi tha - kuch nahi
-    if cut is None:
+        j -= 1
+    if end_burst < 0 or gap_end is None:
         return False
-    keep = (cut + 3) * f                                 # khaamoshi ka 60ms rakho
+    start_burst = gap_end + 1
+    loud = [i for i in range(start_burst, end_burst + 1) if rms[i] >= 0.01]
+    if not loud or (end_burst - start_burst + 1) * 0.02 > 0.3:
+        return False
+    bz = sum(zcr[i] for i in loud) / len(loud)
+    if bz < 0.17:                                        # static nahi lagta (asli awaaz) - mat chhedo
+        return False
+    silent = 5
+    keep = (start_burst - silent + 3) * f                # khaamoshi ka 60ms rakho
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes(a[:keep].tobytes())
