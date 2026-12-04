@@ -49,9 +49,11 @@ def make(ep=None):
             spans = align.spans_from(word_times, spans[-1][1])
         visuals = broll.get_visuals(lines, d / "clips", script.get("characters"))
         blank = sum(1 for k, _ in visuals if k is None)
+        if blank and broll.QUOTA_HIT:
+            raise RuntimeError(f"Cloudflare quota: {blank}/{len(visuals)} images baaki - jo bani woh save hain, "
+                               f"har ghante khud dobara try hoga (quota aate hi video banegi)")
         if blank > len(visuals) // 2:
-            raise RuntimeError(f"{blank}/{len(visuals)} images nahi bani (Cloudflare free quota khatam?) - "
-                               f"colour-card video nahi bhejunga, kal 2 baje khud dobara try hoga")
+            raise RuntimeError(f"{blank}/{len(visuals)} images nahi bani - colour-card video nahi bhejunga")
         video = render.render(script, spans, visuals, d, word_times)
         s = load_state()
         if script["topic"]["topic"] not in s["topics_done"]:
@@ -70,10 +72,8 @@ def make(ep=None):
         s["episodes"][ep]["status"] = "failed"
         s["episodes"][ep]["error"] = str(e)[:500]
         wait = dt.timedelta(hours=1)
-        if "quota" in str(e).lower():        # Cloudflare ka quota 5:30 AM IST pe hi bharta hai - aaj dobara try bekaar
-            h, m = map(int, cfg()["schedule"]["make_at"].split(":"))
-            nxt = (dt.datetime.now() + dt.timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0)
-            wait = nxt - dt.datetime.now()
+        if "quota" in str(e).lower():        # quota ki koshish ginti mein nahi (har ghante try, jab tak ban na jaaye)
+            s["episodes"][ep]["tries"] = max(0, s["episodes"][ep].get("tries", 1) - 1)
         s["episodes"][ep]["retry_after"] = (dt.datetime.now() + wait).isoformat(timespec="seconds")
         save_state(s)
         log(f"{ep} FAILED: {e}\n   dobara try: python agent.py resume {ep}")
@@ -93,7 +93,7 @@ def _retry_failed():
     now = dt.datetime.now().isoformat(timespec="seconds")
     for ep, e in sorted(s["episodes"].items()):
         if e["status"] == "failed" and e.get("tries", 0) < 3 and e.get("retry_after", "9999") <= now \
-                and e.get("created", "") >= (dt.datetime.now() - dt.timedelta(days=2)).isoformat():
+                and e.get("created", "") >= (dt.datetime.now() - dt.timedelta(days=3)).isoformat():
             e["tries"] = e.get("tries", 0) + 1
             e["status"] = "making"
             save_state(s)
@@ -112,7 +112,13 @@ def daily():
         log(f"daily: abhi {dt.datetime.now():%H:%M} - video {cfg()['schedule']['make_at']} ke baad banegi (AI quota tab reset hota hai)")
         return
     # pehle koi adhoori (failed) video ho toh use poora karo - naya topic nahi
-    failed = [k for k, e in sorted(s["episodes"].items()) if e["status"] == "failed" and e.get("tries", 0) < 3]
+    now = dt.datetime.now().isoformat(timespec="seconds")
+    failed = [k for k, e in sorted(s["episodes"].items()) if e["status"] == "failed" and e.get("tries", 0) < 3
+              and e.get("created", "") >= (dt.datetime.now() - dt.timedelta(days=3)).isoformat()]
+    waiting = [k for k in failed if s["episodes"][k].get("retry_after", "") > now]
+    if waiting:          # adhoori video baad mein khud retry hogi (tick) - naya topic abhi mat shuru karo
+        log(f"daily: {waiting[-1]} retry ka intezaar ({s['episodes'][waiting[-1]]['retry_after']}) - naya topic nahi")
+        return
     if failed:
         ep = failed[-1]
         s["episodes"][ep]["tries"] = s["episodes"][ep].get("tries", 0) + 1

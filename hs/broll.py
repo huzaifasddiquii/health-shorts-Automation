@@ -68,6 +68,7 @@ def _stock(query, used):
 # FLUX.2 [klein] 9B: vertical 9:16 + host reference image (same chehra har scene mein)
 # FLUX.1 schnell   : backup (square, no reference)
 _dead_models = set()
+QUOTA_HIT = False          # Cloudflare ka daily quota khatam hua is run mein?
 
 def _cf_call(model, prompt, ref=None):
     acc, tok = env("CF_ACCOUNT_ID"), env("CF_API_TOKEN")
@@ -112,6 +113,9 @@ def _cf_image(prompt, path, seed=None, ref=None):
                         path.write_bytes(base64.b64decode(img.split(",")[-1]))
                     return path
             log(f"broll: {model.split('/')[-1]} {r.status_code} {r.text[:140]}")
+            if r.status_code == 429 or "neuron" in r.text.lower():
+                global QUOTA_HIT
+                QUOTA_HIT = True
             if r.status_code in (400, 401, 403, 404, 429) or "neuron" in r.text.lower():
                 if not any(w in r.text.lower() for w in ("nsfw", "flagged", "8007")):
                     _dead_models.add(model)           # is run mein agla model try karo
@@ -218,7 +222,7 @@ def get_visuals(lines, folder, characters=None):
                     _mark_pollinations_dead()
             if got:
                 break
-        if not got and "cloudflare" in order:      # prompt flag hua? simple family-friendly version try karo
+        if not got and "cloudflare" in order and not QUOTA_HIT:      # prompt flag hua? simple family-friendly version try karo
             names = [c["name"] for c in characters + [{"name": (cfg().get("host") or {}).get("name", "")}]
                      if c.get("name") and c["name"].lower() in (line.get("image_prompt", "") or "").lower()]
             safe = (f"Cute wholesome family-friendly cartoon scene, {', '.join(names) or 'happy cartoon organ characters'} "
@@ -229,7 +233,7 @@ def get_visuals(lines, folder, characters=None):
             if p:
                 got = ("image", p)
                 log(f"broll: scene {i} safe prompt se bani")
-        if not got:                                  # ab bhi nahi? pichhli/agli image dobara use karo
+        if not got and not QUOTA_HIT:                # (sirf flagged prompt pe) pichhli image dobara use karo
             prev = next((o for o in reversed(out) if o[0]), None)
             if prev:
                 out.append(prev)
