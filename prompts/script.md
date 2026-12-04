@@ -42,6 +42,8 @@ FOR EVERY LINE give:
    doing, their expression, the place inside the body (factory / control room / cave / pipes), camera angle (close-up, wide).
    For Malik scenes, show the human (young Indian man) in his room/office. One clear moment per scene. No text or signs.
 - image_prompt ACCURACY: show EXACTLY what this line says happening, as one clear action with a strong emotion (who does what, where). If a character warns about Malik's habit, show Malik doing the habit and the character reacting. {{host}} scenes: lively gesture (pointing, thumbs up, shocked, explaining) in a clinic or the body control room, never standing stiff, never inside a mouth. Always 3D Pixar style, never flat 2D. Never ask for any written text, signs or labels in the image.
+- SPELLING: caption, hook_text and title in clean, common Roman Hinglish spelling that people normally type (bina, khana, chabao, zyada, pani) - no doubled vowels like "binaa", no typos. Numbers in captions exactly as spoken and correct (e.g. "20-30 baar", never "20/5").
+- image_prompt must NEVER ask for numbers, words, signs, charts with text or labels - image AI writes them wrong. Show the idea with action/expression instead.
 - "broll": 2-3 word ENGLISH stock-video query (backup only).
 
 BEST EXAMPLE - channel ki sabse achi video (viewers ko pasand aayi). Iska STYLE, PACE aur STRUCTURE copy karo,

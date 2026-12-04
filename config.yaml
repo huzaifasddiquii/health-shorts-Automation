@@ -64,6 +64,8 @@ visuals:
   cf_models: ["@cf/black-forest-labs/flux-2-klein-9b", "@cf/black-forest-labs/flux-1-schnell"]   # pehla: vertical + host same; doosra: backup
   width: 720      # chhoti image = kam Cloudflare quota (~2x zyada images/din); video mein 1080x1920 pe scale hoti hai
   height: 1280
+  ai_check: true                   # har image ko Gemini se check karo (scene match? galat ungli/text?) - galat ho toh dobara
+  ai_check_max_redo: 4             # ek video mein max kitni images dobara (quota bachao)
   local_fallback: true             # Cloudflare quota atke toh Mac M1 pe hi image banao (free, unlimited, thoda slow)
   ai_model: "flux"
   ai_style: "high-end 3D animated movie still, Pixar quality render, expressive characters with realistic skin and tissue textures, subsurface scattering, warm soft volumetric lighting, cinematic shallow depth of field, rich detailed background inside the human body, vertical 9:16 composition filling the frame, ultra detailed, no text, no letters, no watermark"
@@ -74,11 +76,13 @@ video:
   width: 1080
   height: 1920
   fps: 30
-  music_volume: 0.10                # assets/music/ mein royalty-free mp3 daalo (optional)
+  music_volume: 0.07                # halka background music (assets/music) - 0 = band
   disclaimer: "Sirf jaankari ke liye • Doctor se salah zaroor lein"
   captions: true                    # false = bina subtitles (reference reel jaisa)
-  caption_size: 62                  # bade chahiye toh 80-90
+  caption_size: 74                  # bade chahiye toh 80-90
   caption_words_per_chunk: 4
+  karaoke: true                    # jo shabd bola ja raha hai woh peela highlight (word-by-word)
+  sfx: true                        # whoosh/pop/boing/ding sound effects (assets/sfx)
 
 # ---------- Publish ----------
 publish:

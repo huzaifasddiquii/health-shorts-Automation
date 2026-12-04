@@ -70,9 +70,26 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for p, (a, b) in zip(parts, times):
             if b - a < 0.05:
                 continue
-            style = "Hot" if re.search(r"\d|!|\?", p) else "Cap"
-            pop = r"{\fscx70\fscy70\t(0,90,\fscx100\fscy100)}"
-            ev.append(f"Dialogue: 1,{_ts(a)},{_ts(b)},{style},,0,0,0,,{pop}{p.upper()}")
+            cw = p.upper().split()
+            if not v.get("karaoke", True):
+                pop = r"{\fscx70\fscy70\t(0,90,\fscx100\fscy100)}"
+                ev.append(f"Dialogue: 1,{_ts(a)},{_ts(b)},Cap,,0,0,0,,{pop}{' '.join(cw)}")
+                continue
+            # word-by-word: jo shabd bola ja raha hai woh peela + thoda bada (pop)
+            wl = [len(w) + 2 for w in cw]
+            tot_w, ct = sum(wl), a
+            for wi, w in enumerate(cw):
+                wa = ct
+                wb = b if wi == len(cw) - 1 else ct + (b - a) * wl[wi] / tot_w
+                ct = wb
+                txt = []
+                for k, x in enumerate(cw):
+                    if k == wi:
+                        txt.append(r"{\c&H0000E5FF&\fscx118\fscy118\t(0,80,\fscx112\fscy112)}" + x + r"{\r}")
+                    else:
+                        txt.append(x)
+                intro = r"{\fscx80\fscy80\t(0,90,\fscx100\fscy100)}" if wi == 0 else ""
+                ev.append(f"Dialogue: 1,{_ts(wa)},{_ts(wb)},Cap,,0,0,0,,{intro}{' '.join(txt)}")
     hook = _clean(script.get("hook_text", ""))
     if hook:
         ev.append(f"Dialogue: 2,{_ts(0)},{_ts(min(3.0, total))},Hook,,0,0,0,,{{\\fad(0,250)}}{hook.upper()}")
@@ -80,6 +97,21 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if small:
         ev.append(f"Dialogue: 0,{_ts(0)},{_ts(total)},Small,,0,0,0,,{small}")
     path.write_text(head + "\n".join(ev) + "\n", encoding="utf-8")
+
+def _sfx_plan(script, spans, total):
+    """(sound, kab, volume): shuru mein pop, har scene change pe whoosh, chillane/shock pe boing,
+    fact/tip pe ding, aakhri CTA pe pop. Awaaz ke neeche halke."""
+    plan = [("pop", 0.0, 0.5)]
+    host = ((cfg().get("host") or {}).get("name") or "").lower()
+    for i, (line, (s, e)) in enumerate(zip(script["lines"], spans)):
+        cap = line.get("caption", "").lower()
+        if re.search(r"chilla|chikh|roya|bachao|arre|baap re|aag|panic|shock", cap):
+            plan.append(("boing", s + 0.15, 0.30))
+        elif re.search(r"research|study|\d|tip|zaroor", cap) or (host and host in cap and i not in (0, len(spans) - 1)):
+            plan.append(("ding", s + 0.1, 0.25))
+    if spans:
+        plan.append(("pop", spans[-1][0] + 0.05, 0.45))
+    return [(n, a, vol) for n, a, vol in plan if a < total - 0.2]
 
 def _kenburns(move, frames, W, H):
     """Smooth zoom/pan: image ko 2x bada karke dheere dheere move karo (jitter nahi hota)."""
@@ -148,10 +180,23 @@ def render(script, spans, visuals, ep_dir, word_times=None):
     music = sorted((ROOT / "assets" / "music").glob("*.mp3")) + sorted((ROOT / "assets" / "music").glob("*.m4a"))
     fonts = os.path.relpath(ROOT / "assets" / "fonts", work).replace(" ", r"\ ")
     cmd = ["ffmpeg", "-y", "-i", "video.mp4", "-i", str(narration.resolve())]
-    if music:
+    mix_in, idx, afilt = ["[n]"], 2, "[1:a]volume=1.0[n];"
+    if music and v.get("music_volume", 0) > 0:
         cmd += ["-stream_loop", "-1", "-i", str(random.choice(music))]
-        afilt = (f"[1:a]volume=1.0[n];[2:a]volume={v['music_volume']}[m];"
-                 f"[n][m]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5[a]")
+        afilt += f"[{idx}:a]volume={v['music_volume']},afade=t=out:st={max(total - 1.5, 0):.2f}:d=1.5[m];"
+        mix_in.append("[m]")
+        idx += 1
+    for name, at, vol in _sfx_plan(script, spans, total) if v.get("sfx", True) else []:
+        f = ROOT / "assets" / "sfx" / f"{name}.wav"
+        if not f.exists():
+            continue
+        cmd += ["-i", str(f)]
+        ms = int(at * 1000)
+        afilt += f"[{idx}:a]volume={vol},adelay={ms}|{ms}[s{idx}];"
+        mix_in.append(f"[s{idx}]")
+        idx += 1
+    if len(mix_in) > 1:
+        afilt += f"{''.join(mix_in)}amix=inputs={len(mix_in)}:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5[a]"
     else:
         afilt = "[1:a]loudnorm=I=-14:TP=-1.5[a]"
     final = ep_dir / "short.mp4"

@@ -194,6 +194,7 @@ def get_visuals(lines, folder, characters=None):
     seed = random.randint(1, 10**6)
     href = host_ref(folder) if "cloudflare" in order else None
     hname = (cfg().get("host") or {}).get("name", "").lower()
+    _redo = {"left": int(cfg()["visuals"].get("ai_check_max_redo", 4))}
     for i, line in enumerate(lines):
         got = None
         old_img, old_clip = folder / f"img{i:02d}.jpg", folder / f"clip{i:02d}.mp4"
@@ -246,6 +247,22 @@ def get_visuals(lines, folder, characters=None):
                 stats[prev[0]] += 1
                 log(f"broll: scene {i} ki image nahi bani - pichhli image reuse (colour card nahi)")
                 continue
+        # nayi bani image ko AI se check karo; galat ho toh ek baar dobara (har video mein max 4 dobara)
+        if (got and got[0] == "image" and done.get(Path(got[1]).name) != key and _redo["left"] > 0
+                and cfg()["visuals"].get("ai_check", True)):
+            from . import vision_check
+            ok, issue = vision_check.check(got[1], line.get("image_prompt", ""), line.get("caption", ""))
+            if not ok:
+                _redo["left"] -= 1
+                log(f"vision: scene {i} galat ({issue}) - dobara bana raha hoon")
+                sp2 = _scene_prompt(line, characters) + f". Avoid: {issue}"
+                use_ref = href if (hname and hname in sp2.lower()) else None
+                p2 = _cf_image(sp2, folder / f"img{i:02d}.jpg", (seed or 0) + 777 + i, use_ref)
+                if not p2 and cfg()["visuals"].get("local_fallback", True):
+                    from . import local_image
+                    p2 = local_image.generate(sp2, folder / f"img{i:02d}.jpg", (seed or 0) + 777 + i)
+                if p2:
+                    got = ("image", p2)
         if got and got[1] is not None:
             done[Path(got[1]).name] = key
             index.write_text(json.dumps(done, indent=1))
