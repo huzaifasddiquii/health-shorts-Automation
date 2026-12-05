@@ -9,8 +9,13 @@ def _api(method, **kw):
     r.raise_for_status()
     return r.json()["result"]
 
+def _chat():
+    """.env mein chat id ke saath kuch aur likha ho (jaise naam) toh sirf number lo."""
+    import re
+    return re.sub(r"[^0-9-]", "", env("TELEGRAM_CHAT_ID") or "")
+
 def enabled():
-    return bool(env("TELEGRAM_BOT_TOKEN") and env("TELEGRAM_CHAT_ID"))
+    return bool(env("TELEGRAM_BOT_TOKEN") and _chat())
 
 def send_for_approval(ep, video, script):
     fc = script.get("factcheck", {})
@@ -24,14 +29,14 @@ def send_for_approval(ep, video, script):
     with open(video, "rb") as f:
         from .core import cfg, duration
         v = cfg()["video"]
-        _api("sendVideo", data={"chat_id": env("TELEGRAM_CHAT_ID"), "caption": caption[:1000],
+        _api("sendVideo", data={"chat_id": _chat(), "caption": caption[:1000],
                                 "width": v["width"], "height": v["height"], "duration": int(duration(video)),
                                 "supports_streaming": "true", "reply_markup": json.dumps(kb)},
              files={"video": f})
     log(f"telegram: {ep} bheja approval ke liye")
     try:
         ig = insta_caption(script)
-        _api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "parse_mode": "HTML",
+        _api("sendMessage", data={"chat_id": _chat(), "parse_mode": "HTML",
                                   "text": f"📸 Instagram caption ({ep}) - tap karke copy karo:\n\n<pre>{_esc(ig)}</pre>"[:4000]})
     except Exception as e:
         log(f"telegram: insta caption skip - {e}")
@@ -68,7 +73,7 @@ def poll(offset, pending=None):
     for u in _api("getUpdates", data={"offset": offset, "timeout": 0, "allowed_updates": '["callback_query"]'}):
         offset = u["update_id"] + 1
         cq = u.get("callback_query")
-        if not cq or str(cq["message"]["chat"]["id"]) != str(env("TELEGRAM_CHAT_ID")):
+        if not cq or str(cq["message"]["chat"]["id"]) != str(_chat()):
             continue
         action, ep = cq["data"].split(":", 1)
         if pending is not None and ep not in pending:
@@ -85,7 +90,7 @@ def poll(offset, pending=None):
 
 def notify(text):
     if enabled():
-        _api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "text": text[:4000]})
+        _api("sendMessage", data={"chat_id": _chat(), "text": text[:4000]})
 
 def find_chat_id():
     ups = _api("getUpdates")

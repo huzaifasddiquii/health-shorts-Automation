@@ -40,7 +40,7 @@ def check(path, scene, line):
     try:
         models = [m for m in llm._gemini_candidates(key) if m not in llm._busy][:3]
         for m in models:
-            r = requests.post(f"{llm.GEMINI}/models/{m}:generateContent", params={"key": key}, json=body, timeout=60)
+            r = requests.post(f"{llm.GEMINI}/models/{m}:generateContent", params={"key": key}, json=body, timeout=25)
             if r.status_code != 200:
                 continue
             txt = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])

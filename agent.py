@@ -19,7 +19,31 @@ from zoneinfo import ZoneInfo
 from hs.core import ROOT, EPISODES, cfg, env, log, load_state, save_state, next_episode_id
 
 # ------------------------------------------------------------------ make
+def _lock():
+    """Ek time pe ek hi video bane (2 run saath chale toh dono dheeme aur kharab)."""
+    f = ROOT / "data" / "make.lock"
+    if f.exists():
+        try:
+            pid, ts = f.read_text().split()
+            os.kill(int(pid), 0)                              # process zinda hai?
+            if (dt.datetime.now().timestamp() - float(ts)) < 3 * 3600:
+                return None
+        except Exception:
+            pass
+    f.write_text(f"{os.getpid()} {dt.datetime.now().timestamp()}")
+    return f
+
 def make(ep=None):
+    lock = _lock()
+    if lock is None:
+        log("make: ek video pehle se ban rahi hai - yeh run skip")
+        return
+    try:
+        _make(ep)
+    finally:
+        lock.unlink(missing_ok=True)
+
+def _make(ep=None):
     from hs import research, writer, voice, broll, render, telegram, align
     s = load_state()
     if ep is None:
@@ -51,7 +75,7 @@ def make(ep=None):
         blank = sum(1 for k, _ in visuals if k is None)
         if blank and broll.QUOTA_HIT:
             raise RuntimeError(f"Cloudflare quota: {blank}/{len(visuals)} images baaki - jo bani woh save hain, "
-                               f"har ghante khud dobara try hoga (quota aate hi video banegi)")
+                               f"har 20 min khud dobara try hoga (quota aate hi video banegi)")
         if blank > len(visuals) // 2:
             raise RuntimeError(f"{blank}/{len(visuals)} images nahi bani - colour-card video nahi bhejunga")
         video = render.render(script, spans, visuals, d, word_times)
@@ -72,12 +96,14 @@ def make(ep=None):
         s["episodes"][ep]["status"] = "failed"
         s["episodes"][ep]["error"] = str(e)[:500]
         wait = dt.timedelta(hours=1)
-        if "quota" in str(e).lower():        # quota ki koshish ginti mein nahi (har ghante try, jab tak ban na jaaye)
+        if "quota" in str(e).lower():        # quota ki koshish ginti mein nahi; har 20 min try (jaldi khule toh jaldi bane)
             s["episodes"][ep]["tries"] = max(0, s["episodes"][ep].get("tries", 1) - 1)
+            wait = dt.timedelta(minutes=20)
         s["episodes"][ep]["retry_after"] = (dt.datetime.now() + wait).isoformat(timespec="seconds")
         save_state(s)
         log(f"{ep} FAILED: {e}\n   dobara try: python agent.py resume {ep}")
-        _notify(f"❌ {ep} fail hua: {str(e)[:300]}")
+        if "quota" not in str(e).lower():    # quota wala intezaar chupchaap - Telegram pe baar baar 'fail' nahi
+            _notify(f"❌ {ep} fail hua: {str(e)[:300]}")
         raise SystemExit(1)
 
 def _after_make_time():
@@ -222,7 +248,7 @@ def insta_caption(ep):
     text = telegram.insta_caption(script)
     print(text)
     if telegram.enabled():
-        telegram._api("sendMessage", data={"chat_id": env("TELEGRAM_CHAT_ID"), "parse_mode": "HTML",
+        telegram._api("sendMessage", data={"chat_id": telegram._chat(), "parse_mode": "HTML",
                       "text": f"📸 Instagram caption ({ep}):\n\n<pre>{telegram._esc(text)}</pre>"[:4000]})
         print("\nTelegram pe bhi bhej diya ✅")
 
@@ -239,7 +265,7 @@ def telegram_id():
     if not env("TELEGRAM_BOT_TOKEN"):
         raise SystemExit("Pehle .env mein TELEGRAM_BOT_TOKEN daalo, phir bot ko Telegram pe koi bhi message bhejo.")
     cid, name = telegram.find_chat_id()
-    print(f"TELEGRAM_CHAT_ID={cid}   ({name})" if cid else "Bot ko pehle Telegram pe 'hi' bhejo, phir dobara chalao.")
+    print(f"TELEGRAM_CHAT_ID={cid}" if cid else "Bot ko pehle Telegram pe 'hi' bhejo, phir dobara chalao.")
 
 # ------------------------------------------------------------------ schedule (macOS)
 LA = os.path.expanduser("~/Library/LaunchAgents")
