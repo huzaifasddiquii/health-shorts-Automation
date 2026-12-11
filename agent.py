@@ -201,7 +201,13 @@ def tick():
             vid = youtube.upload(ROOT / e["video"], script, iso)
         except Exception as ex:
             log(f"{ep}: upload fail - {ex}")
-            _notify(f"⚠️ {ep} upload fail: {str(ex)[:300]}")
+            msg = str(ex)[:300]
+            if e.get("upload_error") != msg:         # same error ka message sirf ek baar (har 5 min spam nahi)
+                e["upload_error"] = msg
+                save_state(s)
+                hint = ("\n👉 YouTube login expire ho gaya. Terminal mein chalao: python agent.py login"
+                        if "invalid_grant" in msg else "")
+                _notify(f"⚠️ {ep} upload fail: {msg}{hint}")
             continue
         e.update(status="scheduled", youtube_id=vid, publish_date=day, publish_at=iso)
         save_state(s)

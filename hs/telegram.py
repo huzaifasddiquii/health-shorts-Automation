@@ -78,15 +78,26 @@ def poll(offset, pending=None):
         action, ep = cq["data"].split(":", 1)
         if pending is not None and ep not in pending:
             log(f"telegram: {ep} ka button dabaya, par {ep} approval ke liye pending nahi hai - ignore")
-            _api("answerCallbackQuery", data={"callback_query_id": cq["id"], "show_alert": "true",
-                                              "text": f"⚠️ {ep} purani video hai (pending nahi). Sabse naye message ka button dabao."})
+            _safe("answerCallbackQuery", data={"callback_query_id": cq["id"], "show_alert": "true",
+                                               "text": f"⚠️ {ep} purani video hai (pending nahi). Sabse naye message ka button dabao."})
             continue
         out[ep] = action
         log(f"telegram: {ep} -> {'APPROVE' if action == 'ok' else 'REJECT'} button mila")
-        _api("answerCallbackQuery", data={"callback_query_id": cq["id"],
+        _safe("answerCallbackQuery", data={"callback_query_id": cq["id"],
                                           "text": f"✅ {ep} approved! 5 min mein upload 🚀" if action == "ok" else f"❌ {ep} rejected"})
-        notify(f"✅ {ep} approve ho gaya - upload ho raha hai" if action == "ok" else f"❌ {ep} reject kar diya")
+        try:
+            notify(f"✅ {ep} approve ho gaya - upload ho raha hai" if action == "ok" else f"❌ {ep} reject kar diya")
+        except Exception:
+            pass
     return out, offset
+
+def _safe(method, **kw):
+    """Button ka jawab (popup) - fail ho (purana button) toh koi baat nahi, approval phir bhi gine."""
+    try:
+        return _api(method, **kw)
+    except Exception as e:
+        from .core import log
+        log(f"telegram: {method} skip ({str(e)[:60]})")
 
 def notify(text):
     if enabled():

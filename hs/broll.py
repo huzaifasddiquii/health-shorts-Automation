@@ -79,11 +79,17 @@ def _cf_call(model, prompt, ref=None):
         form = {"prompt": (None, prompt[:2000]), "width": (None, str(cfg()["visuals"].get("width", 1088))),
                 "height": (None, str(cfg()["visuals"].get("height", 1920)))}
         if ref is not None and ref.exists():
-            form["input_image_0"] = (ref.name, ref.read_bytes(), "image/jpeg")
+            small = ref.with_name(ref.stem + "_small.jpg")
+            if not small.exists():
+                import subprocess
+                subprocess.run(["ffmpeg", "-v", "quiet", "-y", "-i", str(ref), "-vf", "scale=512:-2", str(small)])
+            use = small if small.exists() else ref
+            form["input_image_0"] = (use.name, use.read_bytes(), "image/jpeg")
         return requests.post(url, headers=hdr, files=form, timeout=150)
-    return requests.post(url, headers=hdr, json={"prompt": prompt[:2000], "steps": 8}, timeout=120)
+    p = "Characters centered in the middle third of the frame, full body visible. " + prompt
+    return requests.post(url, headers=hdr, json={"prompt": p[:2000], "steps": 8}, timeout=120)
 
-def _cf_image(prompt, path, seed=None, ref=None):
+def _cf_image(prompt, path, seed=None, ref=None, models=None):
     acc, tok = env("CF_ACCOUNT_ID"), env("CF_API_TOKEN")
     if not (acc and tok):
         log("broll: ⚠️ CF_ACCOUNT_ID / CF_API_TOKEN .env mein nahi hai - AI images nahi banengi")
@@ -93,7 +99,7 @@ def _cf_image(prompt, path, seed=None, ref=None):
     if ref is not None and ref.exists():
         full = ("Use the character from image 0 with the same lemon head, face, round glasses and doctor outfit, "
                 "but in a NEW lively pose and expression that acts out this scene, in a new background. " + full)
-    for model in vc.get("cf_models", ["@cf/black-forest-labs/flux-1-schnell"]):
+    for model in (models or vc.get("cf_models", ["@cf/black-forest-labs/flux-1-schnell"])):
         if model in _dead_models:
             continue
         for attempt in range(2):
@@ -183,6 +189,14 @@ def _scene_prompt(line, characters):
     looks = [f'{c["name"]}: {c["look"]}' for c in characters if c.get("name", "").lower() in scene.lower()]
     return scene + (". Characters - " + "; ".join(looks) if looks else "")
 
+def _models_for(use_ref):
+    """Quota bachao: flux-2-klein ~1400 neurons/image, flux-1-schnell ~100. Free limit 10,000/din - zyada hua toh
+    Cloudflare ~24 ghante band. Isliye sirf host (Dr. Nimbu) wale scenes klein se, baaki schnell se."""
+    ms = cfg()["visuals"].get("cf_models", [])
+    klein = [m for m in ms if "flux-2" in m]
+    cheap = [m for m in ms if "flux-2" not in m]
+    return (klein + cheap) if use_ref is not None else (cheap + klein)
+
 def get_visuals(lines, folder, characters=None):
     """Returns list of (kind, path) where kind is 'video' | 'image' | None."""
     characters = characters or []
@@ -213,7 +227,7 @@ def get_visuals(lines, folder, characters=None):
             elif src == "cloudflare" and got is None:
                 sp = _scene_prompt(line, characters)
                 use_ref = href if (hname and hname in sp.lower()) else None
-                p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref)
+                p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref, _models_for(use_ref))
                 if not p and cfg()["visuals"].get("local_fallback", True):   # Cloudflare atka -> Mac pe khud banao
                     from . import local_image
                     p = local_image.generate(sp, folder / f"img{i:02d}.jpg", seed)
@@ -236,7 +250,7 @@ def get_visuals(lines, folder, characters=None):
                     f"smiling inside a bright colorful cartoon control room")
             sp = _scene_prompt({"image_prompt": safe}, characters)
             use_ref = href if (hname and hname in sp.lower()) else None
-            p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref)
+            p = _cf_image(sp, folder / f"img{i:02d}.jpg", seed, use_ref, _models_for(use_ref))
             if p:
                 got = ("image", p)
                 log(f"broll: scene {i} safe prompt se bani")
@@ -257,7 +271,7 @@ def get_visuals(lines, folder, characters=None):
                 log(f"vision: scene {i} galat ({issue}) - dobara bana raha hoon")
                 sp2 = _scene_prompt(line, characters) + f". Avoid: {issue}"
                 use_ref = href if (hname and hname in sp2.lower()) else None
-                p2 = _cf_image(sp2, folder / f"img{i:02d}.jpg", (seed or 0) + 777 + i, use_ref)
+                p2 = _cf_image(sp2, folder / f"img{i:02d}.jpg", (seed or 0) + 777 + i, use_ref, _models_for(use_ref))
                 if not p2 and cfg()["visuals"].get("local_fallback", True):
                     from . import local_image
                     p2 = local_image.generate(sp2, folder / f"img{i:02d}.jpg", (seed or 0) + 777 + i)
