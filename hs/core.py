@@ -29,6 +29,8 @@ def prompt(name, **kw):
     return text
 
 def log(msg):
+    tok = env("TELEGRAM_BOT_TOKEN")
+    msg = str(msg).replace(tok, "***") if tok else str(msg)      # bot token kabhi log mein na jaye
     line = f"[{dt.datetime.now():%Y-%m-%d %H:%M:%S}] {msg}"
     print(line, flush=True)
     DATA.mkdir(parents=True, exist_ok=True)
@@ -41,11 +43,28 @@ def load_state():
         return json.loads(STATE_FILE.read_text(encoding="utf-8"))
     return {"episodes": {}, "topics_done": [], "telegram_offset": 0}
 
+_RANK = {"awaiting_approval": 1, "approved": 2, "rejected": 2, "scheduled": 3}
+
 def save_state(s):
+    """make aur tick dono state.json likhte hain - purani copy naya approve/offset mita na de, isliye merge."""
+    import fcntl
     DATA.mkdir(parents=True, exist_ok=True)
-    tmp = STATE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(STATE_FILE)
+    with open(DATA / "state.lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        try:
+            disk = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {}
+        except Exception:
+            disk = {}
+        s["telegram_offset"] = max(s.get("telegram_offset", 0), disk.get("telegram_offset", 0))
+        for k, d in disk.get("episodes", {}).items():
+            m = s["episodes"].get(k)
+            if m is None:
+                s["episodes"][k] = d
+            elif m.get("status") == "awaiting_approval" and _RANK.get(d.get("status"), 0) > 1:
+                s["episodes"][k] = d
+        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(STATE_FILE)
 
 def next_episode_id(s):
     n = max([int(k[1:]) for k in s["episodes"]] or [0]) + 1

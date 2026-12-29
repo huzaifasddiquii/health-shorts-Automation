@@ -13,7 +13,7 @@
   python agent.py schedule         Mac pe roz automatic chalao (launchd)
   python agent.py unschedule
 """
-import datetime as dt, json, os, plistlib, shutil, subprocess, sys
+import datetime as dt, json, os, plistlib, shutil, subprocess, sys, time
 from zoneinfo import ZoneInfo
 
 from hs.core import ROOT, EPISODES, cfg, env, log, load_state, save_state, next_episode_id
@@ -180,11 +180,16 @@ def tick():
     s = load_state()
     if telegram.enabled():
         pending = {k for k, e in s["episodes"].items() if e["status"] == "awaiting_approval"}
-        try:
-            decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0), pending)
-        except Exception as ex:          # internet ka jhatka - agle tick mein dobara; upload/retry rukna nahi chahiye
-            log(f"tick: Telegram check fail ({str(ex)[:80]}) - 5 min baad dobara")
-            decisions = {}
+        decisions = {}
+        for attempt in range(3):         # internet ka jhatka (connection reset) - turant 2 baar aur try
+            try:
+                decisions, s["telegram_offset"] = telegram.poll(s.get("telegram_offset", 0), pending)
+                break
+            except Exception as ex:
+                if attempt == 2:
+                    log(f"tick: Telegram check fail 3 baar ({str(ex)[:80]}) - 5 min baad dobara")
+                else:
+                    time.sleep(10 * (attempt + 1))
         for ep, a in decisions.items():
             if ep in s["episodes"] and s["episodes"][ep]["status"] == "awaiting_approval":
                 s["episodes"][ep]["status"] = "approved" if a == "ok" else "rejected"
